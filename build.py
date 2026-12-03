@@ -35,8 +35,6 @@ STYLE = """<meta name="robots" content="noindex, nofollow">
 <style>
 .cert-gallery[open]{max-width:none}
 @media(max-width:767px){.section-sert .sert_block{flex-direction:row!important}}
-.map-wrapper iframe{filter:invert(.9) hue-rotate(180deg) saturate(1.4) contrast(1.05)!important}
-.map-wrapper::after{background:rgba(10,15,20,.15)!important}
 </style>
 """
 
@@ -208,10 +206,9 @@ def preview_page(route, text, localize, roles, site_url):
         return prefix + site_url + value.removeprefix("./") + suffix
 
     text = OG_IMAGE.sub(social_image, text)
-    # Location maps: the site's grayscale + invert filter and dark overlay turn the red pin
-    # and the casino label grey. A dark street map (invert + hue-rotate) keeps their colour;
-    # satellite embeds switch to the street map because an inverted photo looks wrong.
-    text = re.sub(r'(google\.com/maps/embed\?pb=[^"]*?)!5e1', r"\1!5e0", text)
+    # The Webflow map embeds were copied with Russian labels (pb "!1sru!2sua"); show English.
+    # Translator.page switches them to the page language.
+    text = text.replace("!1sru!2sua", "!1sen!2stz").replace("&iwloc=&output=embed", "&iwloc=&hl=en&output=embed")
     if route == "/":
         year = '<div class="home-heading-number">25<br/></div>'
         if text.count(year) != 1:

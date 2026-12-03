@@ -12,8 +12,8 @@ import re
 from pathlib import Path
 
 LANGUAGES = {
-    "en": {"dir": "", "html": "en", "label": "EN", "name": "English"},
-    "zh": {"dir": "zh", "html": "zh-Hans", "label": "中文", "name": "中文"},
+    "en": {"dir": "", "html": "en", "label": "EN", "name": "English", "maps": "en"},
+    "zh": {"dir": "zh", "html": "zh-Hans", "label": "中文", "name": "中文", "maps": "zh-CN"},
 }
 ROOT = Path(__file__).parent / "i18n"
 SEGMENTS = re.compile(
@@ -134,6 +134,8 @@ class Translator:
             return text
         text = re.sub(r'(<html\b[^>]*\blang=")en(")', rf'\g<1>{LANGUAGES[self.lang]["html"]}\2', text, count=1)
         text = text.replace("</head>", CJK_STYLE + "</head>", 1)
+        maps = LANGUAGES[self.lang]["maps"]
+        text = text.replace("!1sen!2stz", f"!1s{maps}!2stz").replace("&hl=en&", f"&hl={maps}&")
         text = text.replace('"./assets/', '"../assets/').replace("'./assets/", "'../assets/")
         text = text.replace("(./assets/", "(../assets/").replace(" ./assets/", " ../assets/")
         parts = SEGMENTS.split(text)
