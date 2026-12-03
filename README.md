@@ -2,11 +2,19 @@
 
 Read-only copy built from the published Webflow pages. It includes navigation, location pages, Careers layout, animations, documents and their local images and fonts. Google Maps and optional Inter font loading still use Google. Preview pages request no indexing. The contact form, application form and Lucky integration have been replaced with links to the official site. Example jobs represent the archived layout.
 
+The site is available in English and Simplified Chinese (`docs/zh/`). The header has a language menu, and pages link to each other with `hreflang`. Images, PDFs and the Lucky page stay in English.
+
 ## Run and rebuild
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 python3 check.py
+```
+
+To capture the published Webflow site again, write a new snapshot into an empty folder in the private workspace:
+
+```sh
+python3 snapshot.py /path/to/migration/YYYY-MM-DD/production-webflow --cms-media /path/to/cms/media-manifest.json
 ```
 
 To recreate the published files, point the builder at the authorized `production-webflow` snapshot and use an empty output folder, then review the generated changes. The default output is `docs/`. The full Webflow migration archive and CMS exports belong in the private workspace.
@@ -15,6 +23,19 @@ To recreate the published files, point the builder at the authorized `production
 python3 build.py /path/to/production-webflow --output /tmp/premier-build
 python3 check.py /tmp/premier-build
 ```
+
+The build stops when a page has English text without a Chinese translation. Add the string to `i18n/zh-Hans.json` under `text`, or under `keep` for names that stay in Latin script. Pass `--site-url` when the preview moves to another address; social preview images and `hreflang` links use it. `overrides/og-image-2015.jpg` replaces the Webflow social image, which shows the wrong year.
+
+The brand fonts have no Chinese characters. Chinese headings use Noto Serif SC Light and italic accents use Smiley Sans (renamed "PC Accent SC", as its OFL licence requires). Both are subsets in `overrides/fonts/` with their licences. When new translations add characters, the build stops and lists them; then run:
+
+```bash
+pip install fonttools brotli
+python3 fonts.py NotoSerifSC[wght].ttf SmileySans-Oblique.ttf
+```
+
+The source fonts come from https://github.com/google/fonts/tree/main/ofl/notoserifsc and https://github.com/atelier-anchor/smiley-sans/releases.
+
+The CRM only accepts requests from `https://www.premiercasino.tz` (other origins get 403). The Turnstile site key is probably limited to that domain too. Live vacancies and applications work again once the new hosting serves that domain, or after the CRM allows the staging address.
 
 ## Hosting
 

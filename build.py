@@ -8,6 +8,8 @@ import json
 import re
 import shutil
 from pathlib import Path
+
+from i18n import CJK_FONTS, LANGUAGES, Translator, language_switch
 from urllib.parse import urlsplit
 
 
@@ -26,10 +28,19 @@ SCRIPT = re.compile(r"<script\b([^>]*)>(.*?)</script\s*>", re.I | re.S)
 FORMS = re.compile(r"<form\b([^>]*)>(.*?)</form\s*>", re.I | re.S)
 LINK = re.compile(r'\bhref=(["\'])([^"\']*)\1', re.I)
 LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
+CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
+OG_IMAGE = re.compile(r'(<meta content=")([^"]*)(" (?:property="og:image"|name="twitter:image")/?>)')
+OVERRIDES = Path(__file__).parent / "overrides"
+STYLE = """<meta name="robots" content="noindex, nofollow">
+<style>
+.cert-gallery[open]{max-width:none}
+@media(max-width:767px){.section-sert .sert_block{flex-direction:row!important}}
+</style>
+"""
 
 BOOTSTRAP = r"""
 (() => {
-  const roles = JSON.parse(document.getElementById('preview-roles').textContent);
+  const { roles, unavailable, suffix } = JSON.parse(document.getElementById('preview-roles').textContent);
   const slug = new URLSearchParams(location.search).get('role') || 'dealer';
   const role = Object.hasOwn(roles, slug) ? roles[slug] : null;
   const content = document.querySelector('.role-preview-primary');
@@ -37,7 +48,7 @@ BOOTSTRAP = r"""
   if (!role) {
     const title = document.createElement('h1');
     title.className = 'role-preview-title';
-    title.textContent = 'Role unavailable in this preview';
+    title.textContent = unavailable;
     content.replaceChildren(title);
     return;
   }
@@ -46,7 +57,7 @@ BOOTSTRAP = r"""
     if (element) element.textContent = value;
   }
   content.querySelectorAll('.role-preview-h2, .role-preview-list').forEach(element => element.remove());
-  document.title = role.title + ' | Premier Casino preview';
+  document.title = role.title + suffix;
 })();
 """
 
@@ -159,74 +170,117 @@ class AssetLocalizer:
         return tag.replace(integrity[0], replacement)
 
 
-def build(snapshot, output, base_path):
+def preview_page(route, text, localize, roles, site_url):
+    text = SCRIPT.sub(remove_live_script, text)
+    text = LINK.sub(link_for_preview, text)
+    text = FORMS.sub(freeze_form, text)
+    text = localize.replace(text)
+    text = LINK_TAG.sub(localize.fix_stylesheet_integrity, text)
+    text = text.replace("</head>", STYLE + "</head>", 1)
+
+    def social_image(match):
+        prefix, value, suffix = match.groups()
+        if value.endswith("_baner.jpg"):
+            value = "./assets/og-image-2015.jpg"
+        return prefix + site_url + value.removeprefix("./") + suffix
+
+    text = OG_IMAGE.sub(social_image, text)
+    if route == "/":
+        year = '<div class="home-heading-number">25<br/></div>'
+        if text.count(year) != 1:
+            raise ValueError("Hero logo year not found on the home page")
+        text = text.replace(year, '<div class="home-heading-number">15<br/></div>')
+    if route == "/careers":
+        text = text.replace(
+            'Explore opportunities across our four locations. Different backgrounds. Shared ambition.',
+            'Example roles from the archived website. See the official careers page for current openings.',
+        )
+    if route == "/career-role":
+        text = text.replace("</body>", (
+            '<script type="application/json" id="preview-roles">ROLES_JSON</script>'
+            f'<script>{BOOTSTRAP}</script></body>'
+        ), 1)
+    if route == "/lucky":
+        text = re.sub(
+            r'<iframe\b[^>]*\bsrc="https://casinosystem\.app/lucky"[^>]*>.*?</iframe>',
+            '<main style="padding:5rem 1rem;text-align:center"><h1>Lucky Page</h1>'
+            '<p>The interactive service is available on the official website.</p>'
+            '<a href="https://www.premiercasino.tz/lucky">Visit the official page ↗</a></main>',
+            text, flags=re.I | re.S,
+        )
+    if route == "/dodoma":
+        text = text.replace(
+            "Discover unmatched excitement at Mwanza Casino, located on the 2nd floor of Rock City Mall.",
+            "Discover Premier Casino Dodoma, located at New Dodoma Hotel.",
+        )
+    if FORMS.search(text) or CRM_HOST.search(text):
+        raise ValueError(f"Live form or CRM integration in {PAGES[route]}")
+    return text
+
+
+def roles_payload(roles, translate):
+    payload = {
+        "roles": {slug: {k: translate(v) for k, v in role.items()} for slug, role in roles.items()},
+        "unavailable": translate("Role unavailable in this preview"),
+        "suffix": translate(" | Premier Casino preview"),
+    }
+    return json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+
+
+def not_found_page(base_path, lang, translate):
+    prefix = base_path if lang == "en" else base_path + LANGUAGES[lang]["dir"] + "/"
+    return (
+        f'<!doctype html><html lang="{LANGUAGES[lang]["html"]}"><meta charset="utf-8"><meta name="robots" content="noindex">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>{translate("Page not found | Premier Casino preview")}</title><body style="background:#111;color:#e8c688;'
+        f'font:18px system-ui;padding:4rem 1rem;text-align:center"><h1>{translate("Page not found")}</h1>'
+        f'<p><a id="preview-home" style="color:inherit" href="/">{translate("Back to the preview")}</a></p>'
+        f'<script>const root={json.dumps(prefix)};if(location.pathname.startsWith({json.dumps(base_path)}))'
+        'document.getElementById("preview-home").href=root;</script></body></html>\n'
+    )
+
+
+def build(snapshot, output, base_path, site_url):
     if not (snapshot / "manifest.json").is_file():
         raise ValueError("Point the builder at the production-webflow folder from the migration archive.")
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", base_path):
         raise ValueError("The base path must start and end with a slash.")
+    if not site_url.endswith("/"):
+        raise ValueError("The site URL must end with a slash.")
     output.mkdir(exist_ok=True, parents=True)
     (output / "assets").mkdir(exist_ok=True)
+    shutil.copyfile(OVERRIDES / "og-image-2015.jpg", output / "assets" / "og-image-2015.jpg")
+    for font in CJK_FONTS:
+        shutil.copyfile(OVERRIDES / "fonts" / font, output / "assets" / font)
+    covered = set((OVERRIDES / "fonts" / "characters.txt").read_text().strip())
     localize = AssetLocalizer(snapshot, output)
     roles = archived_roles((snapshot / "pages" / "careers.html").read_text())
-    badge = (
-        '<aside class="pc-preview" aria-label="Preview notice">'
-        'Site preview · forms disabled</aside>'
-    )
-    style = """<meta name="robots" content="noindex, nofollow">
-<style>
-.pc-preview{position:fixed;z-index:9999;inset:auto 10px 10px auto;background:#161616;color:#e8c688;
- border:1px solid #9b8b6e;padding:5px 8px;border-radius:4px;font:12px Arial,sans-serif;pointer-events:none}
-.cert-gallery[open]{max-width:none}
-@media(max-width:767px){.section-sert .sert_block{flex-direction:row!important}}
-</style>
-"""
-    for route, filename in PAGES.items():
-        text = (snapshot / "pages" / filename).read_text()
-        text = SCRIPT.sub(remove_live_script, text)
-        text = LINK.sub(link_for_preview, text)
-        text = FORMS.sub(freeze_form, text)
-        text = localize.replace(text)
-        text = LINK_TAG.sub(localize.fix_stylesheet_integrity, text)
-        text = text.replace("</head>", style + "</head>", 1)
-        if route == "/careers":
-            text = text.replace(
-                'Explore opportunities across our four locations. Different backgrounds. Shared ambition.',
-                'Example roles from the archived website. See the official careers page for current openings.',
-            )
-        if route == "/career-role":
-            data = json.dumps(roles, ensure_ascii=False).replace("<", "\\u003c")
-            text = text.replace("</body>", (
-                f'<script type="application/json" id="preview-roles">{data}</script>'
-                f'<script>{BOOTSTRAP}</script></body>'
-            ), 1)
-        if route == "/lucky":
-            text = re.sub(
-                r'<iframe\b[^>]*\bsrc="https://casinosystem\.app/lucky"[^>]*>.*?</iframe>',
-                '<main style="padding:5rem 1rem;text-align:center"><h1>Lucky Page</h1>'
-                '<p>The interactive service is available on the official website.</p>'
-                '<a href="https://www.premiercasino.tz/lucky">Visit the official page ↗</a></main>',
-                text, flags=re.I | re.S,
-            )
-        text = text.replace("</body>", badge + "</body>", 1)
-        if route == "/dodoma":
-            text = text.replace(
-                "Discover unmatched excitement at Mwanza Casino, located on the 2nd floor of Rock City Mall.",
-                "Discover Premier Casino Dodoma, located at New Dodoma Hotel.",
-            )
-        if FORMS.search(text) or "premier-hr-crm-dev.vercel.app" in text:
-            raise ValueError(f"Live form or CRM integration in {filename}")
-        (output / filename).write_text(text)
+    english = {
+        route: preview_page(route, (snapshot / "pages" / filename).read_text(), localize, roles, site_url)
+        for route, filename in PAGES.items()
+    }
+    missing, uncovered = {}, set()
+    for lang, settings in LANGUAGES.items():
+        folder = output / settings["dir"] if settings["dir"] else output
+        folder.mkdir(exist_ok=True)
+        translator = Translator(lang)
+        for route, filename in PAGES.items():
+            text = english[route].replace("ROLES_JSON", roles_payload(roles, translator.text))
+            text = language_switch(text, lang, filename, site_url)
+            text = translator.page(text)
+            if lang != "en":
+                visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", text, flags=re.S))
+                uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
+            (folder / filename).write_text(text)
+        (folder / "404.html").write_text(not_found_page(base_path, lang, translator.text))
+        if translator.missing:
+            missing[lang] = sorted(translator.missing)
     (output / ".nojekyll").touch()
-    (output / "404.html").write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>Page not found | Premier Casino preview</title><body style="background:#111;color:#e8c688;'
-        'font:18px system-ui;padding:4rem 1rem;text-align:center"><h1>Page not found</h1>'
-        '<p><a id="preview-home" style="color:inherit" href="/">Back to the preview</a></p>'
-        f'<script>const root={json.dumps(base_path)};if(location.pathname.startsWith(root))'
-        'document.getElementById("preview-home").href=root;</script></body></html>\n'
-    )
-    print(f"Built {len(PAGES)} pages and {len(localize.copied)} local assets in {output}")
+    if uncovered:
+        raise ValueError("Run fonts.py again; the Chinese fonts lack: " + "".join(sorted(uncovered)))
+    if missing:
+        raise ValueError("Untranslated strings:\n" + json.dumps(missing, ensure_ascii=False, indent=1))
+    print(f"Built {len(PAGES)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
 
 
 if __name__ == "__main__":
@@ -234,5 +288,7 @@ if __name__ == "__main__":
     parser.add_argument("snapshot", type=Path, help="production-webflow folder from the migration archive")
     parser.add_argument("--output", type=Path, default=Path(__file__).parent / "docs")
     parser.add_argument("--base-path", default="/premier-casino-preview/", help="Mount point used by the 404 page")
+    parser.add_argument("--site-url", default="https://solutionshoba.github.io/premier-casino-preview/",
+                        help="Public address of the output folder, used for social preview images and hreflang")
     args = parser.parse_args()
-    build(args.snapshot, args.output, args.base_path)
+    build(args.snapshot, args.output, args.base_path, args.site_url)

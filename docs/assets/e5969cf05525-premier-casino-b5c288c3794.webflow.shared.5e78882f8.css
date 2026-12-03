@@ -292,15 +292,16 @@ input.w-button {
   padding: 0;
 }
 
-.w-popover {
-  position-anchor: none;
+:where(.w-popover) {
+  position-anchor: auto;
+  position-area: top;
 }
 
-:where(.w-popover[data-w-popover-backdrop-animated])::backdrop {
+:where(.w-popover[data-w-popover-backdrop-animated], .w-modal[data-w-popover-backdrop-animated])::backdrop {
   animation: var(--w-backdrop-animation, none);
 }
 
-:where(.w-popover) {
+:where(.w-popover, .w-modal) {
   --w-backdrop-animation: initial;
 }
 
@@ -350,6 +351,10 @@ input.w-button {
 
 .w-modal[popover]:not(:popover-open) {
   display: none;
+}
+
+:where(.w-modal[data-w-modal-lock-scroll]) {
+  overscroll-behavior: contain;
 }
 
 html[data-w-dynpage] [data-w-cloak] {
@@ -1741,6 +1746,7 @@ textarea.w-input, textarea.w-select {
 
 .w-lightbox-inactive, .w-lightbox-inactive:hover {
   opacity: 0;
+  pointer-events: none;
 }
 
 .w-richtext:before, .w-richtext:after {
@@ -5175,7 +5181,16 @@ figcaption {
   right: 24px;
 }
 
-.role-preview-page, .role-preview-hero, .role-preview-inner, .role-preview-back, .role-preview-hero-content, .role-preview-category, .role-preview-title, .role-preview-summary, .role-preview-meta, .role-preview-meta-item, .role-preview-meta-label, .role-preview-meta-value, .role-preview-details, .role-preview-columns, .role-preview-primary, .role-preview-h2, .role-preview-body, .role-preview-list, .role-preview-aside, .role-preview-aside-line, .role-preview-h3, .role-preview-aside-copy, .role-preview-aside-link {
+.role-preview-page, .role-preview-hero, .role-preview-inner, .role-preview-back, .role-preview-hero-content, .role-preview-category, .role-preview-title, .role-preview-summary, .role-preview-meta, .role-preview-meta-item, .role-preview-meta-label, .role-preview-meta-value, .role-preview-details, .role-preview-columns, .role-preview-primary, .role-preview-h2, .role-preview-body, .role-preview-list {
+  box-sizing: border-box;
+}
+
+.role-preview-aside {
+  box-sizing: border-box;
+  display: none;
+}
+
+.role-preview-aside-line, .role-preview-h3, .role-preview-aside-copy, .role-preview-aside-link {
   box-sizing: border-box;
 }
 
@@ -5273,6 +5288,10 @@ figcaption {
   width: 100%;
   height: 6.25rem;
   display: block;
+}
+
+.role-preview-apply-link {
+  visibility: hidden;
 }
 
 @media screen and (min-width: 1440px) {

@@ -8,6 +8,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
+WEBFLOW_FILES = re.compile(r"https?://(?:cdn\.prod\.website-files\.com|s3\.amazonaws\.com/webflow-prod-assets|[\w-]+\.webflow\.io)/")
+
 
 class Page(HTMLParser):
     def __init__(self):
@@ -56,20 +59,28 @@ def check(root):
             if actual != expected:
                 errors.append(f"{file.name}: integrity mismatch: {url}")
 
-    for file in sorted(root.glob("*.html")):
+    pages = sorted(root.glob("*.html")) + sorted(root.glob("*/*.html"))
+    for file in pages:
         text = file.read_text()
         page = Page()
         page.feed(text)
         errors.extend(f"{file.name}: {message}" for message in page.violations)
         if not page.noindex:
             errors.append(f"{file.name}: noindex missing")
-        if any(host in text for host in ("premier-hr-crm-dev.vercel.app", "challenges.cloudflare.com/turnstile", "casinosystem.app")):
+        if CRM_HOST.search(text) or any(h in text for h in ("challenges.cloudflare.com/turnstile", "casinosystem.app")):
             errors.append(f"{file.name}: live CRM, CAPTCHA or third-party service detected")
+        if WEBFLOW_FILES.search(text):
+            errors.append(f"{file.name}: file still loaded from the Webflow CDN")
+        if "pc-preview" in text:
+            errors.append(f"{file.name}: preview banner present")
         for url, integrity in page.references:
             verify(file, url, integrity)
         for url in set(re.findall(r'[\'"](\./assets/[^\'"<>\s]+)[\'"]', text)):
             verify(file, url)
 
+    for file in sorted((root / "assets").glob("*.css")) + sorted((root / "assets").glob("*.js")):
+        if WEBFLOW_FILES.search(file.read_text(errors="replace")) and file.suffix == ".css":
+            errors.append(f"{file.name}: file still loaded from the Webflow CDN")
     for file in sorted((root / "assets").glob("*.css")):
         for url in re.findall(r'url\(\s*[\'"]?(\./[^\'"\)\s]+)', file.read_text()):
             verify(file, url)
@@ -78,7 +89,7 @@ def check(root):
         errors.append("Missing GitHub Pages entry point")
     if errors:
         raise SystemExit("\n".join(sorted(set(errors))))
-    print(f"Checked {len(list(root.glob('*.html')))} pages and {len(list((root / 'assets').iterdir()))} local assets.")
+    print(f"Checked {len(pages)} pages and {len(list((root / 'assets').iterdir()))} local assets.")
 
 
 if __name__ == "__main__":
