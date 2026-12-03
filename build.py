@@ -35,6 +35,8 @@ STYLE = """<meta name="robots" content="noindex, nofollow">
 <style>
 .cert-gallery[open]{max-width:none}
 @media(max-width:767px){.section-sert .sert_block{flex-direction:row!important}}
+.map-wrapper iframe{filter:invert(.9) hue-rotate(180deg) saturate(1.4) contrast(1.05)!important}
+.map-wrapper::after{background:rgba(10,15,20,.15)!important}
 </style>
 """
 
@@ -60,6 +62,27 @@ BOOTSTRAP = r"""
   document.title = role.title + suffix;
 })();
 """
+
+# The certificate strip on the home page scrolls sideways. Lenis (smooth page scrolling)
+# swallows every wheel event with any vertical movement, so trackpad swipes over the strip
+# stutter; sideways and Shift+wheel gestures go to the strip instead. Scroll snapping also
+# pulls the strip back while the progress slider is dragged, so it is off during the drag.
+CERT_SCROLL = r"""<script>
+(() => {
+  const list = document.querySelector('.section-sert .sert_block');
+  if (!list) return;
+  list.addEventListener('wheel', event => {
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) event.stopPropagation();
+  }, { passive: true });
+  const dragging = on => { list.style.scrollSnapType = on ? 'none' : ''; };
+  document.addEventListener('input', event => {
+    if (event.target.matches('.cert-scroll-controls__range')) dragging(true);
+  }, true);
+  document.addEventListener('change', event => {
+    if (event.target.matches('.cert-scroll-controls__range')) dragging(false);
+  }, true);
+})();
+</script>"""
 
 
 def link_for_preview(match):
@@ -185,11 +208,18 @@ def preview_page(route, text, localize, roles, site_url):
         return prefix + site_url + value.removeprefix("./") + suffix
 
     text = OG_IMAGE.sub(social_image, text)
+    # Location maps: the site's grayscale + invert filter and dark overlay turn the red pin
+    # and the casino label grey. A dark street map (invert + hue-rotate) keeps their colour;
+    # satellite embeds switch to the street map because an inverted photo looks wrong.
+    text = re.sub(r'(google\.com/maps/embed\?pb=[^"]*?)!5e1', r"\1!5e0", text)
     if route == "/":
         year = '<div class="home-heading-number">25<br/></div>'
         if text.count(year) != 1:
             raise ValueError("Hero logo year not found on the home page")
         text = text.replace(year, '<div class="home-heading-number">15<br/></div>')
+        if "cert-scroll-controls" not in text:
+            raise ValueError("Certificate scroller not found on the home page")
+        text = text.replace("</body>", CERT_SCROLL + "</body>", 1)
     if route == "/careers":
         text = text.replace(
             'Explore opportunities across our four locations. Different backgrounds. Shared ambition.',
