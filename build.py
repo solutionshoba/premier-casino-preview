@@ -267,6 +267,13 @@ def not_found_page(base_path, lang, translate):
     )
 
 
+def tighten_cjk_punctuation(text):
+    """Drop whitespace before full-width punctuation, even across inline tags (Chinese never spaces it)."""
+    parts = re.split(r"(<script\b.*?</script>|<style\b.*?</style>)", text, flags=re.S)
+    return "".join(part if i % 2 else re.sub(r"\s+((?:<[^>]+>)*)(?=[，。、；：！？])", r"\1", part)
+                   for i, part in enumerate(parts))
+
+
 def build(snapshot, output, base_path, site_url):
     if not (snapshot / "manifest.json").is_file():
         raise ValueError("Point the builder at the production-webflow folder from the migration archive.")
@@ -296,6 +303,7 @@ def build(snapshot, output, base_path, site_url):
             text = language_switch(text, lang, filename, site_url)
             text = translator.page(text)
             if lang != "en":
+                text = tighten_cjk_punctuation(text)
                 visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", text, flags=re.S))
                 uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
             (folder / filename).write_text(text)
