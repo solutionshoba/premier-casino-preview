@@ -28,8 +28,12 @@ ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-r
 LANGUAGES = {"en": "", "zh-Hans": "/zh"}
 UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
 HIDDEN = {"/lucky"}  # asks search engines not to index it
-CASINOS = {"/arusha", "/dodoma", "/mbeya", "/mwanza"}
-EVENT_LISTS = {"/": 1, "/arusha": 2, "/dodoma": 2, "/mwanza": 2}  # "Events <city>" and "Soon in …"
+CASINOS = {"/arusha": "阿鲁沙", "/dodoma": "多多马", "/mbeya": "姆贝亚", "/mwanza": "姆万扎"}
+EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
+    "en": lambda route: [f"Events {route[1:].capitalize()}", f"Soon in {route[1:].capitalize()}"],
+    "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
+}
+HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
 # Texts of the preview and of the archived vacancies; people must not meet them on the live site.
@@ -157,8 +161,7 @@ def check_live_page(root, route, lang, text, page, mode, site):
     file = root / "assets" / f"pc-live.{scripts[0]}.js" if scripts else None
     if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
         yield "live script missing or different from its name"
-    if len(page.with_class("w-dyn-list")) != EVENT_LISTS.get(route, 0):
-        yield f"{len(page.with_class('w-dyn-list'))} event lists"
+    yield from check_event_blocks(route, lang, text, page)
 
     # careers module, and no vacancies before it has asked the CRM
     if route in ("/careers", "/career-role"):
@@ -175,6 +178,25 @@ def check_live_page(root, route, lang, text, page, mode, site):
             yield "archived vacancy cards present"
         if page.with_class("role-preview-list") or page.with_class("role-preview-category"):
             yield "archived vacancy description present"
+
+
+def check_event_blocks(route, lang, text, page):
+    lists = len(page.with_class("w-dyn-list"))
+    if lists != (2 if route in CASINOS else 1 if route == "/" else 0):
+        yield f"{lists} event lists"
+    if route not in CASINOS:
+        return
+    sections = re.findall(r'<section( hidden)? class="(section-[\w-]+)[^"]*">(.*?)</section>', text, re.S)
+    if [name for _, name, _ in sections][-4:] != ["section-media", "section-me", "section-events", "section-map"]:
+        yield "event blocks missing or not between the media and the map"
+        return
+    blocks = sections[-3:-1]
+    headings = [re.search(r'class="label[^"]*"><div>([^<]*)', body) for *_, body in blocks]
+    if [heading and heading[1] for heading in headings] != EVENT_HEADINGS[lang](route):
+        yield "event headings are wrong"
+    expected = (" hidden", 0) if route in HIDDEN_EVENTS else ("", 1)
+    if any((hidden, body.count("w-dyn-empty")) != expected for hidden, _, body in blocks):
+        yield "empty event blocks must be hidden here" if route in HIDDEN_EVENTS else "event blocks lost their empty state"
 
 
 def check_live_files(root, mode, site):

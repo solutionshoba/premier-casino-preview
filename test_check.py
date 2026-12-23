@@ -57,6 +57,13 @@ BROKEN_PRODUCTION = {
     "contact form on the development CRM": ("mwanza.html", r"premier-hr-crm\.vercel", "premier-hr-crm-dev.vercel", "wrong CRM"),
     "local test address": ("index.html", r"https://premier-hr-crm\.vercel\.app", "http://127.0.0.1:8732", "local address"),
     "event list missing": ("dodoma.html", r"events_list-wrapper w-dyn-list", "", "event lists"),
+    "Mbeya event list missing": ("mbeya.html", r"me_list-wrapper w-dyn-list", "", "mbeya.html: 1 event lists"),
+    "empty Mbeya block visible": ("zh/mbeya.html", r'<section hidden class="section-me"', '<section class="section-me"', "zh/mbeya.html: empty event blocks must be hidden"),
+    "Mbeya says there are no items": ("mbeya.html", r'(events_list-wrapper w-dyn-list">)', r'\1<div class="w-dyn-empty"><div>No items found.</div></div>', "mbeya.html: empty event blocks must be hidden"),
+    "Mbeya block with another city": ("mbeya.html", r"Soon in Mbeya", "Soon in Arusha", "event headings are wrong"),
+    "Mbeya heading not translated": ("zh/mbeya.html", r"姆贝亚活动", "Events Mbeya", "event headings are wrong"),
+    "Mbeya blocks in another place": ("mbeya.html", r'(<section class="section-media">.*?</section>)(<section hidden class="section-me">.*?</section>)', r"\2\1", "not between the media and the map"),
+    "Arusha block hidden": ("arusha.html", r'<section class="section-events"', '<section hidden class="section-events"', "arusha.html: event blocks lost their empty state"),
     # careers
     "careers module missing": ("careers.html", r"const CRM = ", "const X = ", "careers module missing"),
     "careers on another host list": ("careers.html", r'\["www\.premiercasino\.tz", ', "[", "careers module runs on"),
