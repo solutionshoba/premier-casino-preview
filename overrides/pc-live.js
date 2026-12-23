@@ -145,17 +145,18 @@
     ].filter(block => block.wrapper);
     if (!blocks.length) return;
     let known = []; // the last good answer
-    let loaded;
+    let asked; // time of the last request, whatever came of it
+    // Somebody is using a link in the lists: they are left alone.
+    const inUse = () => blocks.some(({ wrapper }) => wrapper.contains(document.activeElement));
 
     async function load() {
-      loaded = Date.now();
+      asked = Date.now();
       try {
         const { ok, data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
           '&locale=' + encodeURIComponent(config.lang));
         if (ok && data && Array.isArray(data.events)) known = data.events.filter(item => item && typeof item.title === 'string');
       } catch { /* the CRM is unreachable: what is known stays */ }
-      // Somebody is using a link in the lists: leave them alone until the next return.
-      if (blocks.some(({ wrapper }) => wrapper.contains(document.activeElement))) { loaded = 0; return; }
+      if (inUse()) return;
       // Same rule as the CRM: gone at the end time, or a day after the start.
       const now = Date.now();
       const current = known.filter(item => !((item.endsAt ? Date.parse(item.endsAt) : Date.parse(item.startsAt) + DAY) < now));
@@ -172,7 +173,7 @@
 
     // An open page stays as it is; only a return to the tab after a while loads the lists again.
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && Date.now() - loaded > STALE) load();
+      if (!document.hidden && Date.now() - asked > STALE && !inUse()) load();
     });
     load();
   }

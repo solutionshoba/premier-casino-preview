@@ -148,9 +148,14 @@ class Broken(unittest.TestCase):
         """Every text and element pc-live.js uses is on the lists in check.py."""
         script = (HERE / "overrides" / "pc-live.js").read_text()
         self.assertEqual(set(re.findall(r"\bt\.(\w+)", script)), LIVE_TEXTS)
-        looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector\('([^']+)'\)", script))))
-        elsewhere = {"section-me", "section-events", "pc-contact-link"}  # own checks
+        looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector(?:All)?\('([^']+)'", script))))
+        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-contact-link"}  # own checks
         self.assertLessEqual(looked_up, {*CONTACT_DIALOG, *EVENT_WRAPPERS, *elsewhere})
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node.js")
+    def test_event_lists(self):
+        run = subprocess.run(["node", "--test", HERE / "test_live.mjs"], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout)
 
     def test_production(self):
         root = self.folder / "site"

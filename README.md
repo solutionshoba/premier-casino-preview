@@ -44,7 +44,7 @@ The CRM only accepts requests from `https://www.premiercasino.tz` (other origins
 ```sh
 python3 build.py /path/to/production-webflow --production
 python3 check.py site --production
-python3 -m unittest test_check.py   # breaks a good build in every checked way
+python3 -m unittest test_check.py   # breaks a good build in every checked way; runs test_live.mjs (Node.js)
 ```
 
 Compared with the preview, production pages:
