@@ -2,7 +2,7 @@
 
 Unlike the preview, production pages are indexable, keep the live careers module from the
 Webflow site (production HR CRM), send the contact form to the CRM, fill the events and
-"Soon in …" lists from the CRM and use extensionless, root-absolute links (Vercel cleanUrls).
+"Soon in …" lists and the jackpots from the CRM and use extensionless, root-absolute links (Vercel cleanUrls).
 The test stand is the same build on the development CRM, kept out of search results.
 """
 
@@ -59,6 +59,10 @@ html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Mi
    one system font for all Chinese characters instead of a mix. */
 @font-face{font-family:"PC Faberge Latin";src:url("./FABERGE_FILE") format("opentype");font-display:swap}
 html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
+/* Jackpots from the CRM: names in capitals like the built-in ones, and room for long ones. */
+.jackpot_card .is-jackpot{min-width:0;text-transform:uppercase;overflow-wrap:anywhere}
+.jackpot_value{flex:none}
+@media(max-width:479px){.jackpot_value{flex-wrap:wrap}}
 /* Events: Webflow fixes the desktop card at 44rem; CRM titles and summaries can be longer. */
 .me_block{height:auto;min-height:44rem}
 .me_title{flex:1 0 auto;height:auto}
