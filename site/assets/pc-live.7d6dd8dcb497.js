@@ -10,7 +10,7 @@
   const t = config.t;
   const TIMEOUT = 20000;
   const DAY = 24 * 60 * 60 * 1000;
-  const REFRESH = 5 * 60 * 1000;
+  const STALE = 5 * 60 * 1000;
 
   function node(tag, cls, text) {
     const element = document.createElement(tag);
@@ -138,110 +138,43 @@
     return wrapper;
   }
 
-  // Same rule as the CRM: gone at the end time, or a day after the start.
-  function endOf(item) {
-    const end = item.endsAt ? Date.parse(item.endsAt) : Date.parse(item.startsAt) + DAY;
-    return Number.isNaN(end) ? Infinity : end;
-  }
-
-  // Where a block is, or would be while it is empty and hidden.
-  function onScreen(section) {
-    let place = section;
-    while (!place.offsetHeight) place = place.previousElementSibling;
-    const { top, bottom } = place.getBoundingClientRect();
-    return bottom > 0 && (place === section ? top : bottom) < innerHeight;
-  }
-
   function events() {
     const blocks = [
       { kind: 'event', wrapper: document.querySelector('.section-me .me_list-wrapper'), build: eventItem, listClass: 'me_list' },
       { kind: 'soon', wrapper: document.querySelector('.section-events .events_list-wrapper'), build: soonItem, listClass: 'events_list' },
     ].filter(block => block.wrapper);
     if (!blocks.length) return;
-    blocks.forEach(block => Object.assign(block, { section: block.wrapper.closest('section'), cards: [] }));
     let known = []; // the last good answer
-    let asked = 0;
-    let started = false;
-    let refreshTimer;
-    let expiryTimer;
-    let restTimer;
+    let loaded;
 
-    // Changes and removals show at once; new cards wait until their block is off the screen.
-    function show() {
-      if (restTimer) return; // the visitor is scrolling: runs again when the page rests
-      const now = Date.now();
-      const current = known.filter(item => endOf(item) >= now);
-      for (const block of blocks) {
-        const hold = started && onScreen(block.section);
-        block.next = current.filter(item => item.kind === block.kind && (!hold || block.cards.some(card => card.id === item.id)))
-          .map(item => {
-            const key = JSON.stringify(item);
-            return block.cards.find(card => card.key === key) || { id: item.id, key, element: block.build(item) };
-          });
-      }
-      started = true;
-      if (blocks.some(({ cards, next }) => cards.length !== next.length || next.some((card, i) => card !== cards[i]))) swap();
-      clearTimeout(expiryTimer);
-      const next = Math.min(...current.map(endOf));
-      if (next < Infinity) expiryTimer = setTimeout(show, Math.min(next - now + 1, DAY));
-    }
-
-    // The first element on the screen that stays keeps its place. If none stays, the next one
-    // moves up under the page header.
-    function swap() {
-      const stay = [...blocks[0].section.parentElement.children, document.querySelector('footer')].flatMap(element => {
-        const block = blocks.find(({ section }) => section === element);
-        if (!block) return [[element, element]];
-        return block.cards.map(card => [card.element, (block.next.find(({ id }) => id === card.id) || {}).element]);
-      });
-      const [before, after] = stay.find(([old, kept]) => kept && old.getBoundingClientRect().bottom > 0);
-      const { top } = before.getBoundingClientRect();
-      const root = document.documentElement;
-      root.style.overflowAnchor = 'none'; // or the browser corrects the scroll a second time
-      for (const block of blocks) {
-        let list = block.wrapper.querySelector('.' + block.listClass);
-        if (!list) {
-          list = node('div', block.listClass);
-          list.setAttribute('role', 'list');
-          block.wrapper.prepend(list);
-          const empty = block.wrapper.querySelector('.w-dyn-empty');
-          if (empty) empty.hidden = true;
-        }
-        block.cards.filter(card => !block.next.includes(card)).forEach(card => card.element.remove());
-        block.next.forEach(({ element }, i) => {
-          if (list.children[i] !== element) list.insertBefore(element, list.children[i] || null);
-        });
-        block.cards = block.next;
-        block.section.hidden = !block.cards.length;
-      }
-      window.scrollBy({ top: after.getBoundingClientRect().top - (top < innerHeight ? top : 100), behavior: 'instant' });
-      root.style.overflowAnchor = '';
-    }
-
-    // At most one request in five minutes, and none while the tab is in the background.
-    async function refresh() {
-      clearTimeout(refreshTimer);
-      if (document.hidden) return;
-      const wait = asked + REFRESH - Date.now();
-      if (wait > 0) { refreshTimer = setTimeout(refresh, wait); return; }
-      asked = Date.now();
+    async function load() {
+      loaded = Date.now();
       try {
         const { ok, data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
           '&locale=' + encodeURIComponent(config.lang));
         if (ok && data && Array.isArray(data.events)) known = data.events.filter(item => item && typeof item.title === 'string');
       } catch { /* the CRM is unreachable: what is known stays */ }
-      show();
-      refresh();
+      // Somebody is using a link in the lists: leave them alone until the next return.
+      if (blocks.some(({ wrapper }) => wrapper.contains(document.activeElement))) { loaded = 0; return; }
+      // Same rule as the CRM: gone at the end time, or a day after the start.
+      const now = Date.now();
+      const current = known.filter(item => !((item.endsAt ? Date.parse(item.endsAt) : Date.parse(item.startsAt) + DAY) < now));
+      for (const { kind, wrapper, build, listClass } of blocks) {
+        const items = current.filter(item => item.kind === kind);
+        const list = node('div', listClass);
+        list.setAttribute('role', 'list');
+        list.append(...items.map(build));
+        wrapper.querySelectorAll('.w-dyn-empty, .' + listClass).forEach(old => old.remove());
+        wrapper.prepend(list);
+        wrapper.closest('section').hidden = !items.length;
+      }
     }
 
+    // An open page stays as it is; only a return to the tab after a while loads the lists again.
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) { show(); refresh(); }
+      if (!document.hidden && Date.now() - loaded > STALE) load();
     });
-    window.addEventListener('scroll', () => {
-      clearTimeout(restTimer);
-      restTimer = setTimeout(() => { restTimer = 0; show(); }, 200);
-    }, { passive: true });
-    refresh();
+    load();
   }
 
   // ---------------------------------------------------------------- contact form
@@ -283,7 +216,7 @@
     const privacy = form.querySelector('.pc-privacy');
     const field = name => form.elements.namedItem(name);
     const EDITABLE = ['name', 'email', 'message'];
-    let state = 'idle'; // idle → loading → ready ⇄ sending → sent; off = cannot send
+    let state = 'idle'; // idle → loading → ready ⇄ sending → sent; back to idle when it fails
     let widget = null;
     let token = '';
     let submissionId = null; // one per message: a repeated send is stored once
@@ -315,18 +248,18 @@
       if (widget !== null) { window.turnstile.remove(widget); widget = null; }
     }
 
-    // The fields appear once the form can be used. A temporary failure later leaves them, with the draft.
+    // The fields appear once the form can be used. Hidden fields keep the draft.
     function offer(available) {
       fields.hidden = !available;
       privacy.hidden = !available;
     }
 
-    function switchOff(canRetry) {
-      to(canRetry ? 'idle' : 'off');
-      if (!canRetry) offer(false);
+    // "Try again" and reopening the dialog check once more.
+    function fail() {
+      to('idle');
       dropCaptcha();
       say(t.unavailable, true);
-      retry.hidden = !canRetry;
+      retry.hidden = false;
     }
 
     async function prepare() {
@@ -340,7 +273,7 @@
         const siteKey = data.captcha && data.captcha.siteKey;
         // Without a privacy notice to show, the form is not offered.
         const notice = safeUrl(data.privacyNotice && data.privacyNotice.url);
-        if (!data.capabilities.contactForm || !siteKey || !notice) { switchOff(false); return; }
+        if (!data.capabilities.contactForm || !siteKey || !notice) { offer(false); fail(); return; }
         privacy.href = notice;
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
@@ -354,13 +287,13 @@
             if (status.textContent === t.captcha) say(rejected ? t.captchaRejected : '', rejected);
           },
           'expired-callback': () => { token = ''; },
-          'error-callback': () => { if (state !== 'sending') switchOff(true); return true; },
+          'error-callback': () => { if (state !== 'sending') fail(); return true; },
         });
         offer(true);
         to('ready');
         sayReady();
       } catch {
-        switchOff(true);
+        fail();
       }
     }
 
@@ -396,15 +329,21 @@
       done.focus();
     }
 
+    // The button that was pressed is gone, so the focus moves on.
+    async function checkAgain() {
+      await prepare();
+      (retry.hidden ? field('message') : retry).focus();
+    }
+
     // Name and email stay; the message, its id and the captcha start anew.
     function startAgain() {
       field('message').value = '';
       done.style.display = '';
       again.hidden = true;
       form.hidden = false;
+      offer(false);
       to('idle');
-      prepare();
-      field('message').focus();
+      checkAgain();
     }
 
     async function submit() {
@@ -456,7 +395,7 @@
         rejected = true;
         say(t.captchaRejected, true);
       } else if (error.code === 'unavailable') {
-        switchOff(true);
+        fail();
       } else {
         say(t.failed, true);
       }
@@ -467,7 +406,7 @@
       event.stopPropagation();
       if (state === 'ready') submit();
     });
-    retry.addEventListener('click', prepare);
+    retry.addEventListener('click', checkAgain);
     again.addEventListener('click', startAgain);
     say('');
     fields.disabled = false;
