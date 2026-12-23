@@ -330,10 +330,11 @@
       done.focus();
     }
 
-    // The button that was pressed is gone, so the focus moves on.
+    // The button that was pressed is gone, so the focus moves on, unless the visitor has moved it.
     async function checkAgain() {
+      const pressed = document.activeElement;
       await prepare();
-      (retry.hidden ? field('message') : retry).focus();
+      if ([pressed, document.body].includes(document.activeElement)) (retry.hidden ? field('message') : retry).focus();
     }
 
     // Name and email stay; the message, its id and the captcha start anew.
