@@ -205,6 +205,7 @@ def preview_page(route, text, localize, roles, site_url, live=None):
                           if "const CRM =" in m[2] else m[0], text)
         text = LINK.sub(lambda m: link_for_preview(m, clean=True), text)
         text = production.contact_dialog(text)
+        text = production.privacy_link(text)
         text = production.neutral_careers(text)
         text = text.replace("</head>", STYLE + production.live_style(localize.assets.values()) + "</head>", 1)
     else:
@@ -309,8 +310,13 @@ def build(snapshot, output, base_path, site_url, live=None):
     localize = AssetLocalizer(snapshot, output)
     roles = archived_roles((snapshot / "pages" / "careers.html").read_text())
     source = {route: (snapshot / "pages" / filename).read_text() for route, filename in PAGES.items()}
+    pages = PAGES
     if live:
+        pages = PAGES | production.PAGES
         source["/mbeya"] = production.add_event_lists(source["/mbeya"], source["/arusha"], "Mbeya", "Arusha")
+        for city in production.CASINOS:
+            source[city] = production.empty_jackpots(source[city])
+        source["/privacy"] = production.privacy_page(source["/career-role"])
     english = {route: preview_page(route, text, localize, roles, site_url, live) for route, text in source.items()}
     if live:
         for old in (output / "assets").glob("pc-live.*.js"):
@@ -323,7 +329,7 @@ def build(snapshot, output, base_path, site_url, live=None):
         folder.mkdir(exist_ok=True)
         translator = Translator(lang)
         prefix = "/" + settings["dir"] if settings["dir"] else ""
-        for route, filename in PAGES.items():
+        for route, filename in pages.items():
             text = english[route].replace("ROLES_JSON", roles_payload(roles, translator.text))
             if live:
                 text = production.prefix_links(text, prefix)
@@ -353,7 +359,7 @@ def build(snapshot, output, base_path, site_url, live=None):
         if live["stand"]:
             (output / "sitemap.xml").unlink(missing_ok=True)
         else:
-            (output / "sitemap.xml").write_text(production.sitemap(PAGES, languages, site_url, lastmod))
+            (output / "sitemap.xml").write_text(production.sitemap(pages, languages, site_url, lastmod))
         (output / "robots.txt").write_text(production.robots(site_url, live["stand"]))
     else:
         (output / ".nojekyll").touch()
@@ -362,7 +368,7 @@ def build(snapshot, output, base_path, site_url, live=None):
     if missing:
         raise ValueError("Untranslated strings:\n" + json.dumps(missing, ensure_ascii=False, indent=1))
     mode = "preview" if not live else "test stand" if live["stand"] else "production site"
-    print(f"Built the {mode}: {len(PAGES)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
+    print(f"Built the {mode}: {len(pages)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
 
 
 if __name__ == "__main__":

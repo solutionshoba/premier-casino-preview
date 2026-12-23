@@ -15,8 +15,10 @@ Switch the CRM answers while the bench runs (no restart):
             expiring (two items end a few seconds after the answer) |
             short (of long, only the last items) | edited (sample, one item changed and without its link) |
             empty | error | down (no answer)
+    jackpots: sample | one | ten | long (ten rows, longest texts and amounts the CRM accepts) |
+            broken (one row without an amount) | partial (status 206) | empty | error | down
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
-    notice: ok | none | script | relative (address of the privacy notice)
+    notice: ok | own (our /privacy) | none | script | relative (address of the privacy notice)
     retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
     live: 1 | 0 (pc-live.js fails to load)
 The captcha uses Cloudflare's public test key, which always passes.
@@ -35,10 +37,10 @@ from urllib.parse import parse_qs, urlsplit
 
 TEST_SITE_KEY = "1x00000000000000000000AA"
 REAL_CRM = "https://premier-hr-crm.vercel.app"
-SCENARIO = {"contact": "201", "events": "sample", "capability": "1", "vacancies": "ok", "notice": "ok",
+SCENARIO = {"contact": "201", "events": "sample", "jackpots": "sample", "capability": "1", "vacancies": "ok", "notice": "ok",
             "retry": "600", "expose": "1", "live": "1"}
 STALL_SECONDS = 60
-NOTICES = {"ok": "https://example.com/privacy-notice", "script": "javascript:alert(1)", "relative": "/privacy"}
+NOTICES = {"ok": "https://example.com/privacy-notice", "own": "https://www.premiercasino.tz/privacy", "script": "javascript:alert(1)", "relative": "/privacy"}
 RECEIVED = []
 
 
@@ -76,6 +78,23 @@ def real_crm(path):
     request = urllib.request.Request(REAL_CRM + path, headers={"Origin": "https://www.premiercasino.tz"})
     with urllib.request.urlopen(request, timeout=20) as answer:
         return answer.read()
+
+
+def jackpots(scenario, casino, locale):
+    names = ["Premier Jackpot", "Royal Jackpot", "EGT Grand Jackpot", "Novomatic Gold Jackpot", "Daily Jackpot"]
+    if casino == "mbeya":
+        names = ["Grand", "Major", "Minor"]
+    if locale == "zh-Hans":
+        names[0] = "测试奖池"  # the others fall back to English
+    if scenario in ("ten", "long"):
+        names = (names * 4)[:10]
+    if scenario == "long":
+        names = ["Premier Casino New Year celebration progressive jackpot for all four branches", "W" * 80, *names[2:]]
+    rows = [{"id": f"j{i}", "name": name, "amount": 99_999_999_999 if scenario == "long" else 9_120_500 - i * 1_234_567 % 9_000_000,
+             "currency": "TZS", "updatedAt": "2026-12-23T10:00:00.123456+00:00"} for i, name in enumerate(names)]
+    if scenario == "broken":
+        rows[1]["amount"] = None
+    return rows[:1] if scenario == "one" else [] if scenario == "empty" else rows
 
 
 def expiring_events():
@@ -196,6 +215,13 @@ class Crm(SimpleHTTPRequestHandler):
             return self.reply(200, data)
         if url.path.startswith("/embed/") and self.proxy:
             return self.reply(200, real_crm(url.path), "text/javascript")
+        if url.path == "/api/public/v1/jackpots":
+            if SCENARIO["jackpots"] == "error" or set(query) != {"casino", "locale"} or query["casino"] == "all":
+                return self.reply(400, {"code": "invalid_request"})
+            if SCENARIO["jackpots"] == "down":
+                self.close_connection = True
+                return None
+            return self.reply(206 if SCENARIO["jackpots"] == "partial" else 200, {"jackpots": jackpots(SCENARIO["jackpots"], query["casino"], query["locale"])})
         if url.path == "/api/public/v1/events":
             if SCENARIO["events"] == "error":
                 return self.reply(503, {"ok": False, "error": {"code": "unavailable"}})

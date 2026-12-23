@@ -24,7 +24,7 @@ CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
 PRODUCTION_URL = "https://www.premiercasino.tz"
 CRM_URLS = {"production": "https://premier-hr-crm.vercel.app", "stand": "https://premier-hr-crm-dev.vercel.app"}
 PRODUCTION_HOSTS = ["www.premiercasino.tz", "premiercasino.tz", "staging.premiercasino.tz"]
-ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-role", "/lucky")
+ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-role", "/lucky", "/privacy")
 LANGUAGES = {"en": "", "zh-Hans": "/zh"}
 UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
 HIDDEN = {"/lucky"}  # asks search engines not to index it
@@ -34,6 +34,11 @@ EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
 }
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
+NOTICE_DATE = "2026-12-23"
+NOTICE_TEXT = {  # SHA-256 of the approved text
+    "en": "c69a39b39b53be02e43056b9cefa7aec190bdbe4b14db55a0ffc5ef1851683dc",
+    "zh-Hans": "c9f985b374fabe1a7debef24875dff95989535c7316a4e882b748e0b08cfed66",
+}
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
 # What overrides/pc-live.js needs on a page; test_check.py compares these with the script.
@@ -186,6 +191,15 @@ def check_live_page(root, route, lang, text, page, mode, site):
     if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
         yield "live script missing or different from its name"
     yield from check_event_blocks(route, lang, text, page)
+    yield from check_jackpots(route, text, page)
+    notices = [attrs.get("href") for tag, attrs in page.elements if tag == "a"
+               and attrs.get("class") == "footer_link" and "privacy" in attrs.get("href", "")]
+    if notices != [address("/privacy", prefix)] * expected:
+        yield f"privacy notice links in the footer: {notices}"
+    if route == "/privacy":
+        digest = notice_digest(text)
+        if digest != NOTICE_TEXT[lang]:
+            yield f"privacy notice is not the approved text (SHA-256 {digest})"
 
     # careers module, and no vacancies before it has asked the CRM
     if route in ("/careers", "/career-role"):
@@ -202,6 +216,8 @@ def check_live_page(root, route, lang, text, page, mode, site):
             yield "archived vacancy cards present"
         if page.with_class("role-preview-list") or page.with_class("role-preview-category"):
             yield "archived vacancy description present"
+    elif "const CRM =" in text:
+        yield "careers module on another page"
 
 
 def check_contact_dialog(text):
@@ -265,6 +281,24 @@ def check_event_blocks(route, lang, text, page):
         yield "empty event blocks must be hidden here" if route in HIDDEN_EVENTS else "event blocks lost their empty state"
 
 
+def check_jackpots(route, text, page):
+    """Amounts come only from the CRM: the block is there, hidden and without rows."""
+    if any("TZS" in shown for shown in page.shown):
+        yield "jackpot amount in the page"
+    headings = re.findall(r'<section hidden class="section-jackpot">(?:<div class="[^"]*">)*<h3>([^<]+)<span [^<]*</span></h3></div>'
+                          r'<div class="jackpot_block"></div></div></section>', text)
+    if not len(headings) == len(page.with_class("jackpot_block")) == (route in CASINOS):
+        yield "jackpot block missing, visible or not empty"
+    if any(bool(re.search(r"\d", heading)) != (route != "/mbeya") for heading in headings):
+        yield "jackpot heading has no number for the script"
+
+
+def notice_digest(text):
+    notice = Page()
+    notice.feed("".join(re.findall(r'<main class="pc-notice.*?</main>', text, re.S)))
+    return hashlib.sha256(" ".join(" ".join(notice.shown).split()).encode()).hexdigest()
+
+
 def check_live_files(root, mode, site):
     """The page inventory, sitemap.xml and robots.txt."""
     expected = {"404.html"} | {page_file(route, prefix) for route in ROUTES for prefix in LANGUAGES.values()}
@@ -295,6 +329,8 @@ def check_live_files(root, mode, site):
         links = {(link.get("hreflang"), link.get("href")) for link in entry.findall(XHTML + "link")}
         if loc in wanted and links != wanted[loc]:
             yield f"sitemap.xml: wrong language links for {loc}"
+        if loc.endswith("/privacy") and entry.findtext(SITEMAP + "lastmod") != NOTICE_DATE:
+            yield f"sitemap.xml: {loc} without the date of the notice"
         try:
             date.fromisoformat(entry.findtext(SITEMAP + "lastmod", ""))
         except ValueError:
