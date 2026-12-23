@@ -144,41 +144,12 @@
     return Number.isNaN(end) ? Infinity : end;
   }
 
-  function fill(block) {
-    const old = block.wrapper.querySelector('.' + block.listClass);
-    if (old) old.remove();
-    block.shown = JSON.stringify(block.items);
-    block.elements = block.items.map(block.build);
-    block.section.style.visibility = '';
-    block.section.hidden = !block.items.length;
-    if (!block.items.length) return;
-    const list = node('div', block.listClass);
-    list.setAttribute('role', 'list');
-    list.append(...block.elements);
-    const empty = block.wrapper.querySelector('.w-dyn-empty');
-    if (empty) empty.hidden = true;
-    block.wrapper.prepend(list);
-  }
-
-  // Put changes on the page without moving what the visitor is looking at: a block on the screen
-  // waits until it is scrolled away, and a change above the screen is taken out of the scroll.
-  function settle(blocks, atOnce) {
-    for (const block of blocks) {
-      if (JSON.stringify(block.items) === block.shown) continue;
-      const { section } = block;
-      let before = section.previousElementSibling;
-      while (before && !before.offsetHeight) before = before.previousElementSibling;
-      const top = before ? before.getBoundingClientRect().bottom : 0;
-      const height = section.offsetHeight;
-      const above = top + height <= 0;
-      const { scrollY } = window; // read now: a shorter page may move it
-      if (!atOnce && !above && top < innerHeight) continue;
-      const root = document.documentElement;
-      root.style.overflowAnchor = 'none'; // or the browser corrects the scroll a second time
-      fill(block);
-      if (above) window.scrollTo({ top: scrollY + section.offsetHeight - height, behavior: 'instant' });
-      root.style.overflowAnchor = '';
-    }
+  // Where a block is, or would be while it is empty and hidden.
+  function onScreen(section) {
+    let place = section;
+    while (!place.offsetHeight) place = place.previousElementSibling;
+    const { top, bottom } = place.getBoundingClientRect();
+    return bottom > 0 && (place === section ? top : bottom) < innerHeight;
   }
 
   function events() {
@@ -187,29 +158,64 @@
       { kind: 'soon', wrapper: document.querySelector('.section-events .events_list-wrapper'), build: soonItem, listClass: 'events_list' },
     ].filter(block => block.wrapper);
     if (!blocks.length) return;
-    blocks.forEach(block => Object.assign(block, { section: block.wrapper.closest('section'), items: [], shown: '[]', elements: [] }));
+    blocks.forEach(block => Object.assign(block, { section: block.wrapper.closest('section'), cards: [] }));
     let known = []; // the last good answer
     let asked = 0;
+    let started = false;
     let refreshTimer;
     let expiryTimer;
     let restTimer;
 
-    function show(atOnce) {
+    // Changes and removals show at once; new cards wait until their block is off the screen.
+    function show() {
+      if (restTimer) return; // the visitor is scrolling: runs again when the page rests
       const now = Date.now();
       const current = known.filter(item => endOf(item) >= now);
       for (const block of blocks) {
-        const rendered = JSON.parse(block.shown);
-        block.items = current.filter(item => item.kind === block.kind);
-        // An item that is over disappears now; its space goes when settle() may move the page.
-        rendered.forEach((item, i) => {
-          block.elements[i].style.visibility = block.items.some(each => each.id === item.id) ? '' : 'hidden';
-        });
-        if (rendered.length) block.section.style.visibility = block.items.length ? '' : 'hidden';
+        const hold = started && onScreen(block.section);
+        block.next = current.filter(item => item.kind === block.kind && (!hold || block.cards.some(card => card.id === item.id)))
+          .map(item => {
+            const key = JSON.stringify(item);
+            return block.cards.find(card => card.key === key) || { id: item.id, key, element: block.build(item) };
+          });
       }
-      settle(blocks, atOnce);
+      started = true;
+      if (blocks.some(({ cards, next }) => cards.length !== next.length || next.some((card, i) => card !== cards[i]))) swap();
       clearTimeout(expiryTimer);
       const next = Math.min(...current.map(endOf));
       if (next < Infinity) expiryTimer = setTimeout(show, Math.min(next - now + 1, DAY));
+    }
+
+    // The first element on the screen that stays keeps its place. If none stays, the next one
+    // moves up under the page header.
+    function swap() {
+      const stay = [...blocks[0].section.parentElement.children, document.querySelector('footer')].flatMap(element => {
+        const block = blocks.find(({ section }) => section === element);
+        if (!block) return [[element, element]];
+        return block.cards.map(card => [card.element, (block.next.find(({ id }) => id === card.id) || {}).element]);
+      });
+      const [before, after] = stay.find(([old, kept]) => kept && old.getBoundingClientRect().bottom > 0);
+      const { top } = before.getBoundingClientRect();
+      const root = document.documentElement;
+      root.style.overflowAnchor = 'none'; // or the browser corrects the scroll a second time
+      for (const block of blocks) {
+        let list = block.wrapper.querySelector('.' + block.listClass);
+        if (!list) {
+          list = node('div', block.listClass);
+          list.setAttribute('role', 'list');
+          block.wrapper.prepend(list);
+          const empty = block.wrapper.querySelector('.w-dyn-empty');
+          if (empty) empty.hidden = true;
+        }
+        block.cards.filter(card => !block.next.includes(card)).forEach(card => card.element.remove());
+        block.next.forEach(({ element }, i) => {
+          if (list.children[i] !== element) list.insertBefore(element, list.children[i] || null);
+        });
+        block.cards = block.next;
+        block.section.hidden = !block.cards.length;
+      }
+      window.scrollBy({ top: after.getBoundingClientRect().top - (top < innerHeight ? top : 100), behavior: 'instant' });
+      root.style.overflowAnchor = '';
     }
 
     // At most one request in five minutes, and none while the tab is in the background.
@@ -218,14 +224,13 @@
       if (document.hidden) return;
       const wait = asked + REFRESH - Date.now();
       if (wait > 0) { refreshTimer = setTimeout(refresh, wait); return; }
-      const first = !asked;
       asked = Date.now();
       try {
         const { ok, data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
           '&locale=' + encodeURIComponent(config.lang));
         if (ok && data && Array.isArray(data.events)) known = data.events.filter(item => item && typeof item.title === 'string');
       } catch { /* the CRM is unreachable: what is known stays */ }
-      show(first);
+      show();
       refresh();
     }
 
@@ -234,7 +239,7 @@
     });
     window.addEventListener('scroll', () => {
       clearTimeout(restTimer);
-      restTimer = setTimeout(() => settle(blocks), 200);
+      restTimer = setTimeout(() => { restTimer = 0; show(); }, 200);
     }, { passive: true });
     refresh();
   }
