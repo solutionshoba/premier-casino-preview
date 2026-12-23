@@ -39,7 +39,7 @@ async function page(answer, jackpots = null) {
     new Element('section', 'section-events', new Element('div', 'events_list-wrapper w-dyn-list', empty())));
   body.querySelector('.section-jackpot').hidden = true;
   const state = { answer, jackpots, jackpotStatus: 200, now: Date.parse('2027-01-01T12:00:00Z'), requests: 0, jackpotRequests: [] };
-  const config = { api: 'https://crm.example/api/public/v1', lang: 'en', casino: 'mbeya', t: { casinos: {} } };
+  const config = { api: 'https://crm.example/api/public/v1', lang: 'en', casino: 'mbeya', unionIcon: '/mark.svg', t: { casinos: {} } };
   const onVisible = [];
   const document = {
     body, activeElement: body, readyState: 'complete', hidden: false,
@@ -114,6 +114,17 @@ test('a failed request keeps the current items and is not repeated within five m
   mbeya.answer = null;
   for (const minutes of [6, 1, 1]) await mbeya.comeBack(minutes);
   assert.deepEqual([mbeya.requests, mbeya.titles()], [2, ['Stays']]);
+});
+
+test('a "Soon in …" item without an image, or with one that does not load, shows the brand mark in its place', async () => {
+  const mbeya = await page([soon('With', { imageUrl: '/api/public/v1/events/1/image' }), soon('Without'),
+    soon('Empty', { imageUrl: null }), soon('Unsafe', { imageUrl: 'javascript:alert(1)' })]);
+  const media = () => mbeya.body.querySelectorAll('.event_card-media').map(element =>
+    [element.has('.pc-no-image'), ...element.children.map(img => [img.src, img.alt])]);
+  const mark = [true, ['/mark.svg', '']], picture = [false, ['https://crm.example/api/public/v1/events/1/image', '']];
+  assert.deepEqual(media(), [picture, mark, mark, mark]);
+  mbeya.body.querySelector('.event_card-media').children[0].onerror();
+  assert.deepEqual(media(), [mark, mark, mark, mark]);
 });
 
 const jackpot = (name, amount, more) => ({ id: name, name, amount, currency: 'TZS', updatedAt: '2027-01-01T10:00:00.123456+00:00', ...more });
