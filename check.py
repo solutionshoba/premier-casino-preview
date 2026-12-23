@@ -36,6 +36,13 @@ EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
+# What overrides/pc-live.js needs on a page; test_check.py compares these with the script.
+CONTACT_CLASSES = ("pop_bg", "pc-close", "pc-close-link", "pc-contact", "pc-status", "pc-retry", "pc-captcha",
+                   "pc-again", "pc-privacy", "w-form-done")
+CONTACT_FIELDS = {"name": "120", "email": "254", "message": "5000", "website": None}  # and their longest texts
+LIVE_TEXTS = {"loading", "unavailable", "validation", "captcha", "captchaRejected", "sending", "failed", "uncertain",
+              "conflict", "rateLimited", "allLocations", "disclaimer", "casinos"}
+EVENT_WRAPPERS = ("me_list-wrapper", "events_list-wrapper")
 # Texts of the preview and of the archived vacancies; people must not meet them on the live site.
 NOT_LIVE = re.compile(r"\bpreview\b|\barchived?\b|预览|存档|official careers page|示例职位", re.I)
 WEBFLOW_FILES = re.compile(r"https?://(?:cdn\.prod\.website-files\.com|s3\.amazonaws\.com/webflow-prod-assets|[\w-]+\.webflow\.io)/")
@@ -146,6 +153,8 @@ def check_live_page(root, route, lang, text, page, mode, site):
         yield "contact form can put a message into the address bar"
     if any("disabled" not in attrs for attrs in page.with_class("pc-fields")) or len(page.with_class("pc-fields")) != expected:
         yield "contact fields are usable before the script runs"
+    if expected:
+        yield from check_contact_dialog(text)
     config = re.findall(r'<script type="application/json" id="pc-live">(.*?)</script>', text, re.S)
     try:
         [config] = map(json.loads, config)
@@ -155,8 +164,7 @@ def check_live_page(root, route, lang, text, page, mode, site):
         wanted = {"api": crm + "/api/public/v1", "lang": lang, "casino": route[1:] if route in CASINOS else None}
         if {key: config.get(key) for key in wanted} != wanted:
             yield f"live configuration is wrong: {({key: config.get(key) for key in wanted})}"
-        if not all(isinstance(value, str) and value for key, value in (config.get("t") or {"": ""}).items() if key != "casinos"):
-            yield "live configuration has empty texts"
+        yield from check_live_texts(root, lang, config)
     scripts = re.findall(r'<script src="/assets/pc-live\.([0-9a-f]{12})\.js" defer></script>', text)
     file = root / "assets" / f"pc-live.{scripts[0]}.js" if scripts else None
     if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
@@ -180,10 +188,47 @@ def check_live_page(root, route, lang, text, page, mode, site):
             yield "archived vacancy description present"
 
 
+def check_contact_dialog(text):
+    """Everything the script looks up in the dialog, each exactly once."""
+    dialog = Page()
+    dialog.feed(text[text.index("<dialog"):text.index("</dialog>")] if "<dialog" in text and "</dialog>" in text else "")
+    for name in CONTACT_CLASSES:
+        if len(dialog.with_class(name)) != 1:
+            yield f"contact dialog has {len(dialog.with_class(name))} elements .{name}"
+    fields = [(attrs.get("name"), attrs.get("maxlength")) for tag, attrs in dialog.elements if tag in ("input", "textarea")]
+    if sorted(fields, key=str) != sorted(CONTACT_FIELDS.items(), key=str):
+        yield f"contact fields are {fields}"
+    for link in dialog.with_class("pc-privacy"):  # the script shows it with the address from the CRM
+        if "hidden" not in link or link.get("href") or link.get("target") != "_blank" or "noopener" not in link.get("rel", ""):
+            yield f"privacy notice link is wrong: {link}"
+    if [attrs.get("type") for tag, attrs in dialog.elements if tag == "button"].count("submit") != 1:
+        yield "contact form has no single submit button"
+
+
+def check_live_texts(root, lang, config):
+    texts = dict(config.get("t") or {})
+    if set(texts) != LIVE_TEXTS:
+        yield f"live texts differ: {sorted(set(texts) ^ LIVE_TEXTS)}"
+    casinos = texts.pop("casinos", None) or {}
+    if set(casinos) != {route[1:] for route in CASINOS}:
+        yield f"casino names differ: {sorted(casinos)}"
+    for key, value in {**texts, **casinos}.items():
+        if not isinstance(value, str) or not value.strip():
+            yield f"live text {key} is empty"
+        elif lang == "zh-Hans" and not re.search(r"[\u4e00-\u9fff]", value):
+            yield f"live text {key} is not translated"
+    if "{time}" not in str(texts.get("rateLimited")):
+        yield "live text rateLimited does not say when"
+    if not resolve_route(root, str(config.get("unionIcon"))).is_file():
+        yield "event icon missing"
+
+
 def check_event_blocks(route, lang, text, page):
     lists = len(page.with_class("w-dyn-list"))
     if lists != (2 if route in CASINOS else 1 if route == "/" else 0):
         yield f"{lists} event lists"
+    if route == "/" and not re.search(r'<section class="section-events">.*?class="events_list-wrapper w-dyn-list"', text, re.S):
+        yield "event list wrapper missing"
     if route not in CASINOS:
         return
     sections = re.findall(r'<section( hidden)? class="(section-[\w-]+)[^"]*">(.*?)</section>', text, re.S)
@@ -191,6 +236,8 @@ def check_event_blocks(route, lang, text, page):
         yield "event blocks missing or not between the media and the map"
         return
     blocks = sections[-3:-1]
+    if any(f'class="{wrapper} w-dyn-list"' not in body for wrapper, (*_, body) in zip(EVENT_WRAPPERS, blocks)):
+        yield "event list wrapper missing"
     headings = [re.search(r'class="label[^"]*"><div>([^<]*)', body) for *_, body in blocks]
     if [heading and heading[1] for heading in headings] != EVENT_HEADINGS[lang](route):
         yield "event headings are wrong"

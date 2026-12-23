@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import find_errors
+from check import CONTACT_CLASSES, EVENT_WRAPPERS, LIVE_TEXTS, find_errors
 
 HERE = Path(__file__).parent
 SNAPSHOT = Path(os.environ.get("SNAPSHOT", HERE.parent / "2026-12-03" / "production-webflow"))
@@ -56,6 +56,33 @@ BROKEN_PRODUCTION = {
     "configuration in another language": ("zh/index.html", r'"lang": "zh-Hans"', '"lang": "en"', "live configuration is wrong"),
     "contact form on the development CRM": ("mwanza.html", r"premier-hr-crm\.vercel", "premier-hr-crm-dev.vercel", "wrong CRM"),
     "local test address": ("index.html", r"https://premier-hr-crm\.vercel\.app", "http://127.0.0.1:8732", "local address"),
+    # what the live script looks up
+    "close button not found": ("arusha.html", r'class="close-icon pc-close"', 'class="close-icon"', "0 elements .pc-close"),
+    "close link not found": ("arusha.html", r"pc-close-link", "", "0 elements .pc-close-link"),
+    "background not found": ("careers.html", r'class="pop_bg"', "", "0 elements .pop_bg"),
+    "status not found": ("zh/index.html", r'class="pc-status"', "", "0 elements .pc-status"),
+    "retry button not found": ("index.html", r'class="pc-retry" hidden', "hidden", "0 elements .pc-retry"),
+    "new message button not found": ("index.html", r'class="pc-again"', "", "0 elements .pc-again"),
+    "privacy link not found": ("arusha.html", r'<a class="pc-privacy".*?</a>', "", "0 elements .pc-privacy"),
+    "privacy link shown without an address": ("arusha.html", r'(class="pc-privacy"[^>]*) hidden', r"\1", "privacy notice link is wrong"),
+    "privacy link with a fixed address": ("zh/arusha.html", r'class="pc-privacy"', 'class="pc-privacy" href="/privacy"', "privacy notice link is wrong"),
+    "privacy link in the same tab": ("arusha.html", r'(class="pc-privacy") target="_blank"', r"\1", "privacy notice link is wrong"),
+    "captcha place not found": ("mwanza.html", r'class="pc-captcha"', "", "0 elements .pc-captcha"),
+    "success text not found": ("mwanza.html", r'class="success w-form-done"', "", "0 elements .w-form-done"),
+    "message field renamed": ("dodoma.html", r'name="message"', 'name="text"', "contact fields are"),
+    "email field missing": ("dodoma.html", r'<input class="input w-input" name="email"[^>]*>', "", "contact fields are"),
+    "honeypot missing": ("dodoma.html", r'<input name="website"[^>]*>', "", "contact fields are"),
+    "message without a limit": ("dodoma.html", r' maxlength="5000"', "", "contact fields are"),
+    "no submit button": ("arusha.html", r'<button type="submit"', '<button type="button"', "no single submit button"),
+    "event wrapper renamed": ("arusha.html", r"me_list-wrapper", "", "event list wrapper missing"),
+    "Mbeya soon wrapper renamed": ("zh/mbeya.html", r"events_list-wrapper", "", "event list wrapper missing"),
+    "home event wrapper renamed": ("index.html", r"events_list-wrapper", "", "event list wrapper missing"),
+    "live text missing": ("index.html", r'"rateLimited": "[^"]*", ', "", "live texts differ: ['rateLimited']"),
+    "live text empty": ("careers.html", r'"uncertain": "[^"]*"', '"uncertain": " "', "live text uncertain is empty"),
+    "live text without the time": ("index.html", r" after \{time\}", " later", "does not say when"),
+    "live text not translated": ("zh/arusha.html", r'"sending": "[^"]*"', '"sending": "Sending…"', "live text sending is not translated"),
+    "casino name missing": ("mbeya.html", r'"arusha": "Arusha", ', "", "casino names differ"),
+    "event icon missing": ("arusha.html", r'"unionIcon": "[^"]*"', '"unionIcon": null', "event icon missing"),
     "event list missing": ("dodoma.html", r"events_list-wrapper w-dyn-list", "", "event lists"),
     "Mbeya event list missing": ("mbeya.html", r"me_list-wrapper w-dyn-list", "", "mbeya.html: 1 event lists"),
     "empty Mbeya block visible": ("zh/mbeya.html", r'<section hidden class="section-me"', '<section class="section-me"', "zh/mbeya.html: empty event blocks must be hidden"),
@@ -105,6 +132,14 @@ class Broken(unittest.TestCase):
                 finally:
                     (root / file).write_text(good)
                 self.assertTrue(any(expected in error for error in errors), f"not noticed; errors: {errors[:5]}")
+
+    def test_script_needs_are_checked(self):
+        """Every text and element pc-live.js uses is on the lists in check.py, and the other way round."""
+        script = (HERE / "overrides" / "pc-live.js").read_text()
+        self.assertEqual(set(re.findall(r"\bt\.(\w+)", script)), LIVE_TEXTS)
+        looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector\('([^']+)'\)", script))))
+        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-dialog", "pc-contact-link"}  # own checks
+        self.assertEqual(looked_up - {""}, set(CONTACT_CLASSES) | set(EVENT_WRAPPERS) | elsewhere)
 
     def test_production(self):
         root = self.folder / "site"
