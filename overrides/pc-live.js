@@ -278,7 +278,7 @@
     const send = form.querySelector('button[type=submit]');
     const retry = form.querySelector('.pc-retry');
     const captchaBox = form.querySelector('.pc-captcha');
-    const fields = form.querySelector('fieldset');
+    const fields = form.querySelector('.pc-fields');
     const again = dialog.querySelector('.pc-again');
     const privacy = form.querySelector('.pc-privacy');
     const field = name => form.elements.namedItem(name);
@@ -315,8 +315,15 @@
       if (widget !== null) { window.turnstile.remove(widget); widget = null; }
     }
 
+    // The fields appear once the form can be used. A temporary failure later leaves them, with the draft.
+    function offer(available) {
+      fields.hidden = !available;
+      privacy.hidden = !available;
+    }
+
     function switchOff(canRetry) {
       to(canRetry ? 'idle' : 'off');
+      if (!canRetry) offer(false);
       dropCaptcha();
       say(t.unavailable, true);
       retry.hidden = !canRetry;
@@ -333,9 +340,8 @@
         const siteKey = data.captcha && data.captcha.siteKey;
         // Without a privacy notice to show, the form is not offered.
         const notice = safeUrl(data.privacyNotice && data.privacyNotice.url);
-        privacy.hidden = !notice;
-        if (notice) privacy.href = notice;
         if (!data.capabilities.contactForm || !siteKey || !notice) { switchOff(false); return; }
+        privacy.href = notice;
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
           sitekey: siteKey,
@@ -350,6 +356,7 @@
           'expired-callback': () => { token = ''; },
           'error-callback': () => { if (state !== 'sending') switchOff(true); return true; },
         });
+        offer(true);
         to('ready');
         sayReady();
       } catch {
