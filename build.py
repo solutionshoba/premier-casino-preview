@@ -204,9 +204,9 @@ def preview_page(route, text, localize, roles, site_url, live=None):
         text = SCRIPT.sub(lambda m: production.careers_module(m[0], live["crm"], live["hosts"])
                           if "const CRM =" in m[2] else m[0], text)
         text = LINK.sub(lambda m: link_for_preview(m, clean=True), text)
-        text = production.contact_form(text)
-        text = production.without_static_application(text)
-        text = text.replace("</head>", STYLE + production.CONTACT_STYLE + "</head>", 1)
+        text = production.contact_dialog(text)
+        text = production.neutral_careers(text)
+        text = text.replace("</head>", STYLE + production.LIVE_STYLE + "</head>", 1)
     else:
         text = SCRIPT.sub(remove_live_script, text)
         text = LINK.sub(link_for_preview, text)
@@ -313,6 +313,8 @@ def build(snapshot, output, base_path, site_url, live=None):
         for route, filename in PAGES.items()
     }
     if live:
+        for old in (output / "assets").glob("pc-live.*.js"):
+            old.unlink()
         shutil.copyfile(production.LIVE_SCRIPT, output / "assets" / production.live_asset_name())
         union = next(file for file in localize.copied if file.endswith("_Union.svg"))
     missing, uncovered = {}, set()
@@ -335,7 +337,8 @@ def build(snapshot, output, base_path, site_url, live=None):
                 text = production.absolute_assets(text)
             if lang != "en":
                 text = tighten_cjk_punctuation(text)
-                visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", text, flags=re.S))
+                shown = production.BODY_FONT_TEXT.sub("", text) if live else text
+                visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", shown, flags=re.S))
                 uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
             (folder / filename).write_text(text)
         if not live:

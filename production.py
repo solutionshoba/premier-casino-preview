@@ -20,32 +20,46 @@ CASINOS = {"/arusha": "arusha", "/dodoma": "dodoma", "/mbeya": "mbeya", "/mwanza
 UNLISTED = {"/career-role", "/lucky"}
 NOINDEX = {"/lucky"}
 LIVE_SCRIPT = Path(__file__).parent / "overrides" / "pc-live.js"
+CONTACT_DIALOG = Path(__file__).parent / "overrides" / "contact-dialog.html"
 ROUTES = re.compile(r'href="/((?:arusha|dodoma|mbeya|mwanza|careers|career-role|lucky)?)((?:[?#][^"]*)?)"')
 LOCAL_ASSET = re.compile(r"""(?<=["'(\s,])\.{1,2}/assets/""")
 
-# Visible to people and screen readers only as the form; bots fill the hidden "website" field.
-CONTACT_STYLE = """<style>
+LIVE_STYLE = """<style>
+/* Contact dialog: a native <dialog> with the look of the Webflow popup (.pop). */
+.pc-dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding-left:0;padding-right:0;border:0;background:transparent;color:inherit;overscroll-behavior:contain}
+.pc-dialog[open],.pc-dialog:not(.is-ready):target{display:flex}
+.pc-dialog::backdrop{background:transparent}
+.pc-dialog [hidden]{display:none!important}
+.pc-dialog h2{margin:0}
+.pc-dialog .close-icon{padding:0;border:0;background:none;color:inherit}
+.pc-dialog :is(button,a,.w-form-done):focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+html:has(.pc-dialog[open]){overflow:hidden}
+@media(prefers-reduced-motion:no-preference){.pc-dialog[open]{animation:pc-fade .3s}@keyframes pc-fade{from{opacity:0}}}
+.pc-contact .pc-fields{display:contents}
 .pc-contact .pc-hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
 .pc-contact button.form-button{background-color:transparent;font-family:inherit;cursor:pointer;text-align:left}
 .pc-contact button.form-button:hover:not(:disabled){background-color:var(--gold)}
 .pc-contact button.form-button:disabled{opacity:.5;cursor:default}
 .pc-contact .pc-message{position:relative;display:flex;flex-direction:column}
-.pc-contact .pc-captcha{margin:1rem 0 0}
-.pc-contact .pc-captcha:empty{margin:0}
-.pc-contact .pc-status{margin:1rem 0 0;font-size:.9rem;line-height:1.4;color:#e8c688}
-.pc-contact .pc-status:empty{display:none}
-.pc-contact .pc-status[data-kind=error],.pc-contact .pc-status[data-kind=captcha]{color:#ff9b8a}
-.pc-contact [aria-invalid=true]{border-color:#ff9b8a!important}
+/* The status stays rendered while empty, so that screen readers announce every change. */
+.pc-contact .pc-status{margin:0;font-size:.9rem;line-height:1.4;color:#e8c688}
+.pc-contact .pc-status[data-kind=error]{color:#ffd0c7}
+.pc-contact [aria-invalid=true]{border-color:#ffd0c7!important}
 /* The Chinese accent-font subset lacks some form words; Chinese placeholders use the body font. */
 html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;font-style:normal}
+.pc-retry{display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
+.pc-contact .pc-retry{margin-top:0}
+.role-preview-primary .pc-retry{display:flex;margin-top:0}
+.pc-retry:hover{background:var(--gold);color:var(--black)}
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
 """
 
-CONTACT_FORM = re.compile(
-    r'<div class="form w-form"><form id="wf-form-Contact-Form"[^>]*>.*?</form>', re.S)
-SUBMIT_ICON = re.compile(r'<div class="form-button-icon w-embed">.*?</svg></div>', re.S)
+# Footer link that opened the Webflow popup, and that popup. Webflow left the popup out of the
+# careers pages, where the link did nothing.
+CONTACT_LINK = re.compile(r'<a data-w-id="ea371e3b-d225-373b-0cdc-8aac12cd06a6" href="#" class="button-2 w-inline-block">')
+CONTACT_POPUP = re.compile(r'<div data-lenis-prevent="" class="pop">.*?</div></div></div></div>(?=<script\b)', re.S)
 
 # Texts of the careers module (Webflow site code) that the Chinese pages show in Chinese.
 # The application form itself comes from the CRM embed and stays in English, as on Webflow.
@@ -80,12 +94,20 @@ LIVE_TEXT = {
     "validation": "Please check the highlighted fields.",
     "captcha": "Please complete the security check.",
     "sending": "Sending…",
-    "rateLimited": "Too many messages were sent. Please try again later.",
+    "failed": "Oops! Something went wrong while submitting the form.",
+    "uncertain": "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.",
+    "conflict": "An earlier version of your message has already arrived. Press Send again to send this version too.",
+    "rateLimited": "Too many messages were sent. You can try again after {time}.",
     "allLocations": "All Branches",
     "disclaimer": "18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to "
                   "solve financial problems. We encourage you to read the terms and conditions carefully and "
                   "gamble responsibly.",
 }
+
+
+# Page text set in the body font: Chinese comes from the system font, not from the subsets.
+BODY_FONT_TEXT = re.compile(
+    r'<(p|button)\b[^>]*class="(?:pc-status|pc-retry|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
 
 
 def live_asset_name():
@@ -101,11 +123,30 @@ def keep_script(attributes, code):
 
 
 def careers_module(code, crm_url, hosts):
-    """Point the Webflow careers code at the chosen CRM and hostnames (normally unchanged)."""
+    """The Webflow careers code for the chosen CRM and hostnames, with three fixes."""
     replacements = (
         ("const CRM = 'https://premier-hr-crm.vercel.app';", f"const CRM = {json.dumps(crm_url)};"),
         ("const allowedHosts = new Set(['premier-casino-b5c288c3794.webflow.io', 'www.premiercasino.tz', 'premiercasino.tz']);",
          f"const allowedHosts = new Set({json.dumps(list(hosts))});"),
+        # The static text for visitors without the module goes once the module runs.
+        ("if (!allowedHosts.has(location.hostname)) return;",
+         "if (!allowedHosts.has(location.hostname)) return;\n"
+         "  document.querySelectorAll('.pc-careers-fallback').forEach(el => el.remove());"),
+        # The time limit covers the whole answer, not only its headers.
+        ("""    let response;
+    try { response = await fetch(API + '/vacancies', { credentials: 'omit', mode: 'cors', signal: controller.signal }); }
+    finally { clearTimeout(timer); }
+    if (!response.ok) throw new Error('Vacancies unavailable');
+    const data = await response.json();
+""", """    let data;
+    try {
+      const response = await fetch(API + '/vacancies', { credentials: 'omit', mode: 'cors', signal: controller.signal });
+      if (!response.ok) throw new Error('Vacancies unavailable');
+      data = await response.json();
+    } finally { clearTimeout(timer); }
+"""),
+        # "Try again" shared the class of the Apply link, which is hidden while applications are off.
+        ("'role-preview-apply-link integration-retry'", "'pc-retry integration-retry'"),
     )
     for old, new in replacements:
         if code.count(old) != 1:
@@ -131,37 +172,54 @@ def careers_for_language(text, prefix, translate):
     return re.sub(r"<script\b[^>]*>.*?</script\s*>", module, text, flags=re.S)
 
 
-def contact_form(text):
-    """Replace the Webflow contact form with one that posts to the CRM (see pc-live.js)."""
-    match = CONTACT_FORM.search(text)
-    if not match:
+def contact_dialog(text):
+    """Give every page with the footer contact link the dialog that posts to the CRM."""
+    links, popups = len(CONTACT_LINK.findall(text)), len(CONTACT_POPUP.findall(text))
+    if (links, popups) not in {(1, 1), (1, 0), (0, 0)} or text.count("wf-form-Contact-Form") > 2 * popups:
+        raise ValueError(f"Contact link or popup changed: {links} links, {popups} popups")
+    if not links:
         return text
-    icon = SUBMIT_ICON.search(match[0])
-    if not icon:
-        raise ValueError("Contact form button changed")
-    form = (
-        # Without "w-form" webflow.js leaves the form alone; the done/fail blocks keep their styles.
-        '<div class="form pc-form"><form class="form-block pc-contact" novalidate>'
-        '<input class="input w-input" maxlength="120" name="name" placeholder="Name" aria-label="Name" '
-        'type="text" autocomplete="name" required/>'
-        '<input class="input w-input" maxlength="254" name="email" placeholder="Email" aria-label="Email" '
-        'type="email" autocomplete="email" required/>'
-        # As on Webflow, the Send button sits in the corner of the message box.
-        '<div class="pc-message"><textarea name="message" maxlength="5000" placeholder="Type a message" '
-        'aria-label="Type a message" class="input area w-input" required></textarea>'
-        f'<button type="submit" class="form-button w-inline-block"><div>Send</div>{icon[0]}</button></div>'
-        '<div class="pc-hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" '
-        'value=""/></div>'
-        '<p class="pc-status" role="status" aria-live="polite"></p>'
-        '<div class="pc-captcha"></div>'
-        '</form>'
-    )
-    return text[:match.start()] + form + text[match.end():]
+    dialog = re.sub(r"<!--.*?-->\n?", "", CONTACT_DIALOG.read_text(), count=1, flags=re.S)
+    text = CONTACT_POPUP.sub("", text)
+    text = CONTACT_LINK.sub(
+        '<a href="#_contact" id="_contact-link" class="button-2 w-inline-block pc-contact-link" aria-haspopup="dialog">', text)
+    return text.replace("</footer>", "</footer>" + dialog, 1)
 
 
-def without_static_application(text):
-    """The careers module replaces the Webflow placeholder form with the CRM embed."""
-    return re.sub(r'<form id="role-application"[^>]*>.*?</form>', "", text, count=1, flags=re.S)
+def neutral_careers(text):
+    """Drop the archived vacancies from the careers pages.
+
+    The careers module fills both pages from the CRM. Before it has data, or where it does not
+    run (no JavaScript, unknown hostname), the pages say that there is nothing to show.
+    """
+    def grid(match):
+        card = match[2]
+        for name in ("type", "title", "city"):
+            card, count = re.subn(rf'(class="careers-role-{name}">)[^<]*', r"\1", card)
+            if count != 1:
+                raise ValueError("Careers card changed")
+        card, count = re.subn(r"<p>[^<]*</p>", '<p></p>', card)
+        card = re.sub(r'<a href="[^"]*" aria-label="[^"]*"', "<a hidden", card, count=1)
+        if count != 1 or not card.startswith("<a hidden"):
+            raise ValueError("Careers card changed")
+        return ('<p class="careers-list-status pc-careers-fallback">We could not load opportunities. Please try again.</p>'
+                + match[1] + card + "</div>")
+
+    if 'class="careers-role-grid' in text:
+        text, count = re.subn(
+            r'(<div class="careers-role-grid[^"]*">)(<a href="/career-role\?role=.*?</a>)(?:<a href="/career-role\?role=.*?</a>)*</div>',
+            grid, text, flags=re.S)
+        if count != 1:
+            raise ValueError("Careers list changed")
+    if 'class="role-preview-primary"' in text:
+        text, count = re.subn(
+            r'(<div class="role-preview-primary">).*?(</div><aside class="role-preview-aside">).*?(</aside>)',
+            r'\1<h1 class="role-preview-title">Role unavailable</h1><p class="role-preview-summary">'
+            r"This vacancy is not available. Please explore our current opportunities.</p>"
+            r'<a href="/careers#roles" class="role-preview-back">View open roles</a>\2\3', text, flags=re.S)
+        if count != 1:
+            raise ValueError("Role page changed")
+    return text
 
 
 def live_config(route, lang_code, crm_url, union_icon, translate):

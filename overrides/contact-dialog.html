@@ -1,0 +1,33 @@
+<!-- Contact dialog of the production build, on every page with the footer "Send a message" link.
+     Look and texts come from the Webflow popup; pc-live.js opens it and sends the message to the CRM.
+     Until that script has started, the fields are disabled, the form can only POST (a message never
+     ends up in the address bar) and the status says that messages cannot be sent. The link then opens
+     the dialog through :target; webflow.js ignores anchors that start with an underscore. -->
+<dialog id="_contact" class="pop pc-dialog" aria-labelledby="pc-contact-title" aria-describedby="pc-contact-intro" data-lenis-prevent="">
+<div class="pop_bg"></div>
+<div class="pop_block">
+<button type="button" class="close-icon pc-close" aria-label="Close" hidden><svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="#E8C688"/></svg></button>
+<a href="#_contact-link" class="close-icon pc-close-link" aria-label="Close"><svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="#E8C688"/></svg></a>
+<div class="pop_block-title">
+<h2 id="pc-contact-title" class="pop_block-heading">Contact us</h2>
+<div id="pc-contact-intro" class="text-size-small"><span class="mobile-block">Have a question?</span> We will be happy to speak with you</div>
+</div>
+<div class="form pc-form">
+<form class="form-block pc-contact" method="post" novalidate>
+<fieldset class="pc-fields" disabled>
+<input class="input w-input" name="name" type="text" maxlength="120" placeholder="Name" aria-label="Name" autocomplete="name" required>
+<input class="input w-input" name="email" type="email" maxlength="254" placeholder="Email" aria-label="Email" autocomplete="email" required>
+<div class="pc-message">
+<textarea class="input area w-input" name="message" maxlength="5000" placeholder="Type a message" aria-label="Type a message" required></textarea>
+<button type="submit" class="form-button w-inline-block" disabled><div>Send</div><div class="form-button-icon w-embed"><svg width="100%" height="100%" viewBox="0 0 17 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.3632 12.9834L9.3632 -1.71661e-05H7.22987L7.22987 12.9834L1.50827 7.26185L0 8.77012L8.29653 17.0667L16.5931 8.77012L15.0848 7.26185L9.3632 12.9834Z" fill="currentcolor"/></svg></div></button>
+</div>
+<div class="pc-hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>
+</fieldset>
+<p class="pc-status" role="status" data-kind="error">Messages cannot be sent from the website right now. Please try again later.</p>
+<button type="button" class="pc-retry" hidden>Try again</button>
+<div class="pc-captcha"></div>
+</form>
+<div class="success w-form-done" tabindex="-1"><div>Thank you! Your submission has been received!</div></div>
+</div>
+</div>
+</dialog>

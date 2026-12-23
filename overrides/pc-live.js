@@ -17,13 +17,18 @@
     return element;
   }
 
-  async function request(path, options = {}) {
+  // One deadline for the whole answer, body included. Rejects only when no answer arrived; an
+  // unreadable or stalled body gives `data: null`. With `isFinal`, the status alone can settle it.
+  async function request(path, options = {}, isFinal = () => false) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT);
     try {
-      return await fetch(API + path, { credentials: 'omit', mode: 'cors', signal: controller.signal, ...options });
+      const response = await fetch(API + path, { credentials: 'omit', mode: 'cors', signal: controller.signal, ...options });
+      const data = isFinal(response.status) ? null : await response.json().catch(() => null);
+      return { ok: response.ok, status: response.status, headers: response.headers, data };
     } finally {
       clearTimeout(timer);
+      controller.abort(); // drops a body nobody reads
     }
   }
 
@@ -148,10 +153,8 @@
     if (!lists.event && !lists.soon) return;
     let data;
     try {
-      const response = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
-        '&locale=' + encodeURIComponent(config.lang));
-      if (!response.ok) return;
-      data = await response.json();
+      ({ data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
+        '&locale=' + encodeURIComponent(config.lang)));
     } catch {
       return; // the CRM is unreachable: the empty state stays
     }
@@ -168,53 +171,74 @@
   }
 
   // ---------------------------------------------------------------- contact form
-  function contactForm() {
-    const form = document.querySelector('form.pc-contact');
-    if (!form) return;
-    const block = form.parentElement;
-    const done = block.querySelector('.w-form-done');
-    const fail = block.querySelector('.w-form-fail');
+  function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve(window.turnstile);
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const settle = () => {
+        clearTimeout(timer);
+        if (window.turnstile) { resolve(window.turnstile); return; }
+        script.remove(); // the next try loads it again
+        reject(new Error('turnstile'));
+      };
+      const timer = setTimeout(settle, TIMEOUT);
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.onload = settle;
+      script.onerror = settle;
+      document.head.append(script);
+    });
+  }
+
+  // Seconds or an HTTP date; the CRM's own window (10 minutes) when the header is missing.
+  function retryAfter(headers) {
+    const value = headers.get('Retry-After');
+    const seconds = /^\d+$/.test(value || '') ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+    return Math.min(Math.max(Number.isNaN(seconds) ? 600 : seconds, 1), 24 * 3600);
+  }
+
+  function contactForm(dialog) {
+    const form = dialog.querySelector('form.pc-contact');
+    const done = dialog.querySelector('.w-form-done');
     const status = form.querySelector('.pc-status');
-    const button = form.querySelector('button[type=submit]');
+    const send = form.querySelector('button[type=submit]');
+    const retry = form.querySelector('.pc-retry');
     const captchaBox = form.querySelector('.pc-captcha');
-    let state = 'idle'; // idle → loading → ready | unavailable; sending
+    const field = name => form.elements.namedItem(name);
+    const EDITABLE = ['name', 'email', 'message'];
+    let state = 'idle'; // idle → loading → ready ⇄ sending | cooldown; off = cannot send
     let widget = null;
     let token = '';
+    let submissionId = null; // one per message: a repeated send is stored once
 
-    function say(message, kind) {
+    function say(message, isError) {
+      status.dataset.kind = isError ? 'error' : '';
       status.textContent = message || '';
-      status.dataset.kind = kind || '';
     }
 
-    function unavailable() {
-      state = 'unavailable';
-      captchaBox.hidden = true;
-      button.disabled = true;
-      say(t.unavailable, 'error');
+    function to(next) {
+      state = next;
+      send.disabled = next !== 'ready';
     }
 
-    function loadTurnstile() {
-      if (window.turnstile) return Promise.resolve(window.turnstile);
-      return new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error('turnstile')));
-        script.onerror = () => reject(new Error('turnstile'));
-        document.head.append(script);
-      });
+    function switchOff(canRetry) {
+      to(canRetry ? 'idle' : 'off');
+      token = '';
+      if (widget !== null) { window.turnstile.remove(widget); widget = null; }
+      say(t.unavailable, true);
+      retry.hidden = !canRetry;
     }
 
     async function prepare() {
       if (state !== 'idle') return;
-      state = 'loading';
+      to('loading');
+      retry.hidden = true;
       say(t.loading);
       try {
-        const response = await request('/vacancies');
-        if (!response.ok) throw new Error('config');
-        const data = await response.json();
-        const siteKey = data && data.captcha && data.captcha.siteKey;
-        if (!siteKey || !(data.capabilities && data.capabilities.contactForm)) throw new Error('contact form off');
+        const { data } = await request('/vacancies');
+        if (!data || !data.capabilities) throw new Error('config');
+        const siteKey = data.captcha && data.captcha.siteKey;
+        if (!data.capabilities.contactForm || !siteKey) { switchOff(false); return; }
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
           sitekey: siteKey,
@@ -222,124 +246,132 @@
           language: config.lang === 'zh-Hans' ? 'zh-cn' : 'en',
           size: form.clientWidth >= 300 ? 'flexible' : 'compact',
           action: 'contact',
-          callback: value => { token = value; if (status.dataset.kind === 'captcha') say(''); },
+          callback: value => {
+            token = value;
+            if (status.textContent === t.captcha) say('');
+          },
           'expired-callback': () => { token = ''; },
-          'error-callback': () => { token = ''; },
+          'error-callback': () => { if (state !== 'sending') switchOff(true); return true; },
         });
-        state = 'ready';
+        to('ready');
         say('');
       } catch {
-        unavailable();
+        switchOff(true);
       }
     }
 
-    // Load the captcha only when the visitor opens the form.
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); prepare(); }
-      });
-      observer.observe(form);
-    }
-    form.addEventListener('focusin', prepare);
-
-    function markFields(fields) {
-      form.querySelectorAll('[aria-invalid]').forEach(field => field.removeAttribute('aria-invalid'));
-      let first = null;
-      for (const name of fields) {
-        const field = form.elements.namedItem(name);
-        if (field && field.setAttribute) {
-          field.setAttribute('aria-invalid', 'true');
-          first = first || field;
-        }
-      }
-      if (first) first.focus();
+    function markFields(names) {
+      EDITABLE.forEach(name => field(name).removeAttribute('aria-invalid'));
+      names.forEach(name => field(name).setAttribute('aria-invalid', 'true'));
+      if (names.length) field(names[0]).focus();
     }
 
     function localErrors(values) {
-      const fields = [];
-      if (!values.name || values.name.length > 120) fields.push('name');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email) || values.email.length > 254) fields.push('email');
-      if (!values.message || values.message.length > 5000) fields.push('message');
-      return fields;
+      return EDITABLE.filter(name => !values[name] || values[name].length > field(name).maxLength ||
+        (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)));
     }
 
-    function reset() {
-      token = '';
-      if (widget !== null && window.turnstile) window.turnstile.reset(widget);
+    function coolDown(seconds) {
+      const end = Date.now() + seconds * 1000;
+      to('cooldown');
+      // The shown minute is rounded up, so that it is never too early.
+      say(t.rateLimited.replace('{time}', new Intl.DateTimeFormat(config.lang, { hour: 'numeric', minute: '2-digit' })
+        .format(end + 59999)), true);
+      setTimeout(() => { if (state === 'cooldown') { to('ready'); say(''); } }, seconds * 1000);
     }
 
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (state === 'sending') return;
-      if (state === 'idle' || state === 'loading') { await prepare(); }
-      if (state === 'unavailable') return;
-      fail.style.display = 'none';
-      const field = name => form.elements.namedItem(name);
-      const values = {
-        name: field('name').value.trim(),
-        email: field('email').value.trim(),
-        message: field('message').value.trim(),
-      };
+    function sent() {
+      submissionId = null;
+      form.hidden = true;
+      done.style.display = 'block';
+      done.focus();
+    }
+
+    async function submit() {
+      const values = Object.fromEntries(EDITABLE.map(name => [name, field(name).value.trim()]));
       const invalid = localErrors(values);
       markFields(invalid);
-      if (invalid.length) { say(t.validation, 'error'); return; }
-      if (!token) { say(t.captcha, 'captcha'); return; }
-      state = 'sending';
-      button.disabled = true;
+      if (invalid.length) { say(t.validation, true); return; }
+      if (!token) { say(t.captcha, true); return; }
+      submissionId = submissionId || crypto.randomUUID();
+      to('sending');
       say(t.sending);
-      let response = null;
-      let body = null;
+      let answer = null;
       try {
-        response = await request('/contact', {
+        answer = await request('/contact', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...values,
+            submissionId,
             casino: config.casino,
             locale: config.lang,
-            pageUrl: location.href,
+            pageUrl: location.origin + location.pathname,
             captchaToken: token,
             website: field('website').value,
           }),
-        });
-        body = await response.json().catch(() => null);
-      } catch {
-        response = null;
-      }
-      state = 'ready';
-      button.disabled = false;
-      if (response && response.status === 201 && body && body.ok) {
-        say('');
-        form.style.display = 'none';
-        done.style.display = 'block';
-        done.setAttribute('role', 'status');
-        done.tabIndex = -1;
-        done.focus();
-        return;
-      }
-      reset();
-      const code = body && body.error && body.error.code;
-      if (code === 'validation') {
-        markFields(Object.keys(body.error.fields || {}));
-        say(t.validation, 'error');
-      } else if (code === 'captcha') {
-        say(t.captcha, 'captcha');
-      } else if (code === 'rate_limited') {
-        say(t.rateLimited, 'error');
-      } else if (code === 'unavailable' || code === 'origin') {
-        unavailable();
+        }, code => code === 201);
+      } catch { /* no answer: handled as uncertain below */ }
+      if (answer && answer.status === 201) { sent(); return; }
+
+      token = '';
+      window.turnstile.reset(widget); // a token works once
+      to('ready');
+      const error = (answer && answer.data && answer.data.error) || {};
+      if (!answer || (answer.status >= 500 && !error.code)) {
+        say(t.uncertain, true); // the same submissionId makes the next try safe
+      } else if (answer.status === 429) {
+        coolDown(retryAfter(answer.headers));
+      } else if (answer.status === 409) {
+        submissionId = null;
+        say(t.conflict, true);
+      } else if (error.code === 'validation' && EDITABLE.some(name => name in (error.fields || {}))) {
+        markFields(EDITABLE.filter(name => name in error.fields));
+        say(t.validation, true);
+      } else if (error.code === 'captcha') {
+        say(t.captcha, true);
+      } else if (error.code === 'unavailable') {
+        switchOff(true);
       } else {
-        say('');
-        fail.style.display = 'block';
-        fail.setAttribute('role', 'alert');
+        say(t.failed, true);
       }
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (state === 'ready') submit();
     });
+    retry.addEventListener('click', prepare);
+    say('');
+    form.querySelector('fieldset').disabled = false;
+    return prepare;
+  }
+
+  function contactDialog() {
+    const dialog = document.querySelector('.pc-dialog');
+    const link = document.querySelector('.pc-contact-link');
+    if (!dialog || !link) return;
+    const prepare = contactForm(dialog);
+    const close = dialog.querySelector('.pc-close');
+    const open = () => {
+      if (dialog.open) return;
+      dialog.showModal(); // keeps focus inside and closes on Escape
+      prepare();
+    };
+    dialog.querySelector('.pc-close-link').remove();
+    close.hidden = false;
+    close.addEventListener('click', () => dialog.close());
+    dialog.querySelector('.pop_bg').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => link.focus());
+    link.addEventListener('click', event => { event.preventDefault(); open(); });
+    dialog.classList.add('is-ready');
+    if (location.hash === '#' + dialog.id) open(); // clicked before this script was ready
   }
 
   function start() {
     events();
-    contactForm();
+    contactDialog();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
