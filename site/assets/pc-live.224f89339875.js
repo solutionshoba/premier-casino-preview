@@ -1,4 +1,4 @@
-// Production only: events and "Soon in …" lists and the contact form, both served by the HR CRM.
+// Production only: jackpots, events and "Soon in …" lists and the contact form, all served by the HR CRM.
 // The build adds a JSON config (#pc-live) with the API base, page language, casino and texts.
 (() => {
   'use strict';
@@ -34,6 +34,23 @@
     }
   }
 
+  // What the CRM has for this page's casino, in the page's language.
+  function feed(name) {
+    return request('/' + name + '?casino=' + encodeURIComponent(config.casino || 'all') +
+      '&locale=' + encodeURIComponent(config.lang));
+  }
+
+  // Loads with the page. An open page stays as it is; only a return to the tab after a while loads
+  // once more, counted from the last request, whatever came of it.
+  function loadAndReturn(load, inUse = () => false) {
+    let asked;
+    const run = () => { asked = Date.now(); load(); };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && Date.now() - asked > STALE && !inUse()) run();
+    });
+    run();
+  }
+
   // Only http(s) links and images; relative image paths belong to the CRM.
   function safeUrl(value, base) {
     if (!value) return null;
@@ -51,6 +68,48 @@
     const own = url.host === location.host || /^(www\.)?premiercasino\.tz$/.test(url.host);
     if (own && url.pathname === '/privacy' && config.lang === 'zh-Hans') url.pathname = '/zh/privacy';
     return url.href;
+  }
+
+  // ---------------------------------------------------------------- jackpots
+  function jackpotCard() {
+    const card = node('div', 'jackpot_card');
+    const value = node('div', 'jackpot_value');
+    value.append(node('div', 'jackpot_value-text'), node('div', 'jackpot_value-text'));
+    card.append(node('div', 'jackpot_card-number'), node('div', 'text-size-large is-jackpot'), value);
+    return card;
+  }
+
+  const isJackpot = row => row && typeof row.name === 'string' && row.name.trim() &&
+    Number.isSafeInteger(row.amount) && row.amount >= 0 && row.currency === 'TZS';
+
+  // The built-in rows stay unless every row of the answer can be shown.
+  function jackpots() {
+    const block = document.querySelector('.jackpot_block');
+    if (!block) return;
+    const title = document.querySelector('.jackpot_title').querySelector('h3').firstChild; // "TOP 5 "
+    const amounts = new Intl.NumberFormat('en-US'); // 8,790,403 in both languages
+
+    loadAndReturn(async () => {
+      let rows;
+      try {
+        ({ data: { jackpots: rows } } = await feed('jackpots'));
+      } catch { return; }
+      if (!Array.isArray(rows) || !rows.length || rows.length > 10 || !rows.every(isJackpot)) return;
+      // Rows on the page are reused: nothing moves, and Webflow's fade-in goes on.
+      while (block.children.length > rows.length) block.lastElementChild.remove();
+      while (block.children.length < rows.length) block.append(jackpotCard());
+      rows.forEach((row, i) => {
+        const card = block.children[i];
+        const [number, name, value] = card.children;
+        card.className = i === rows.length - 1 ? 'jackpot_card is-last' : 'jackpot_card';
+        value.className = i ? 'jackpot_value' : 'jackpot_value is-gold';
+        number.textContent = String(i + 1).padStart(2, '0');
+        name.textContent = row.name.trim();
+        value.children[0].textContent = amounts.format(row.amount);
+        value.children[1].textContent = row.currency;
+      });
+      title.textContent = title.textContent.replace(/\d+/, rows.length);
+    });
   }
 
   // ---------------------------------------------------------------- events
@@ -153,15 +212,12 @@
     ].filter(block => block.wrapper);
     if (!blocks.length) return;
     let known = []; // the last good answer
-    let asked; // time of the last request, whatever came of it
     // Somebody is using a link in the lists: they are left alone.
     const inUse = () => blocks.some(({ wrapper }) => wrapper.contains(document.activeElement));
 
-    async function load() {
-      asked = Date.now();
+    loadAndReturn(async () => {
       try {
-        const { ok, data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
-          '&locale=' + encodeURIComponent(config.lang));
+        const { ok, data } = await feed('events');
         if (ok && data && Array.isArray(data.events)) known = data.events.filter(item => item && typeof item.title === 'string');
       } catch { /* the CRM is unreachable: what is known stays */ }
       if (inUse()) return;
@@ -177,13 +233,7 @@
         wrapper.prepend(list);
         wrapper.closest('section').hidden = !items.length;
       }
-    }
-
-    // An open page stays as it is; only a return to the tab after a while loads the lists again.
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && Date.now() - asked > STALE && !inUse()) load();
-    });
-    load();
+    }, inUse);
   }
 
   // ---------------------------------------------------------------- contact form
@@ -447,6 +497,7 @@
   function start() {
     events();
     contactDialog();
+    jackpots();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();

@@ -33,6 +33,7 @@ EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "en": lambda route: [f"Events {route[1:].capitalize()}", f"Soon in {route[1:].capitalize()}"],
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
 }
+JACKPOTS = {"/arusha": 5, "/dodoma": 5, "/mbeya": 3, "/mwanza": 5}  # built-in rows
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
 PRIVACY_NOTICE = {  # heading, number of sections, last line
     "en": ("Privacy Notice", 5, "Last updated: 23 December 2026"),
@@ -190,6 +191,7 @@ def check_live_page(root, route, lang, text, page, mode, site):
     if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
         yield "live script missing or different from its name"
     yield from check_event_blocks(route, lang, text, page)
+    yield from check_jackpots(route, text, page)
     notices = [attrs.get("href") for attrs in page.with_class("footer_link") if "privacy" in attrs.get("href", "")]
     if notices != [address("/privacy", prefix)] * expected:
         yield f"privacy notice links in the footer: {notices}"
@@ -277,6 +279,25 @@ def check_event_blocks(route, lang, text, page):
     expected = (" hidden", 0) if route in HIDDEN_EVENTS else ("", 1)
     if any((hidden, body.count("w-dyn-empty")) != expected for hidden, _, body in blocks):
         yield "empty event blocks must be hidden here" if route in HIDDEN_EVENTS else "event blocks lost their empty state"
+
+
+def check_jackpots(route, text, page):
+    """The built-in rows, in the exact shape that the script fills with rows from the CRM."""
+    if len(page.with_class("jackpot_block")) != (route in JACKPOTS):
+        yield f"{len(page.with_class('jackpot_block'))} jackpot tables"
+    if route not in JACKPOTS:
+        return
+    row = (r'<div class="jackpot_card( is-last)?"><div class="jackpot_card-number">(\d\d)</div>'
+           r'<div class="text-size-large is-jackpot">[^<]*\w[^<]*</div><div class="jackpot_value( is-gold)?">'
+           r'<div class="jackpot_value-text">\d{1,3}(?:[.,]\d{3})*</div><div class="jackpot_value-text">TZS</div></div></div>')
+    table = re.search(rf'<div class="jackpot_title"[^>]*><h3>([^<]+)<span.*?<div class="jackpot_block">((?:{row})+)</div></div></section>',
+                      re.sub(r'<div data-w-id="[^"]*"(?: style="[^"]*")? class="jackpot_title"', '<div class="jackpot_title"', text), re.S)
+    count = JACKPOTS[route]
+    expected = [(" is-last" if i == count else "", f"{i:02}", " is-gold" if i == 1 else "") for i in range(1, count + 1)]
+    if not table or re.findall(row, table[2]) != expected:
+        yield f"jackpot table is not {count} complete rows"
+    elif re.findall(r"\d+", table[1]) not in ([], [str(count)]):
+        yield f"jackpot heading {table[1].strip()!r} does not match {count} rows"
 
 
 def check_live_files(root, mode, site):

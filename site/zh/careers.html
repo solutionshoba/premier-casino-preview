@@ -139,6 +139,10 @@ html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Mi
    one system font for all Chinese characters instead of a mix. */
 @font-face{font-family:"PC Faberge Latin";src:url("/assets/dc24954e8071-696cecde186a173d711ed458_Faberge-Regular.otf") format("opentype");font-display:swap}
 html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
+/* Jackpots from the CRM: names in capitals like the built-in ones, and room for long ones. */
+.jackpot_card .is-jackpot{min-width:0;text-transform:uppercase;overflow-wrap:anywhere}
+.jackpot_value{flex:none}
+@media(max-width:479px){.jackpot_value{flex-wrap:wrap}}
 /* Events: Webflow fixes the desktop card at 44rem; CRM titles and summaries can be longer. */
 .me_block{height:auto;min-height:44rem}
 .me_title{flex:1 0 auto;height:auto}
@@ -742,4 +746,4 @@ document.addEventListener('DOMContentLoaded', function () {
   else if (document.querySelector('.careers-page')) void listPage();
 })();
 
-</script><script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.ee79e4beef29.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
+</script><script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.224f89339875.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>

@@ -102,6 +102,16 @@ BROKEN_PRODUCTION = {
     "Mbeya heading not translated": ("zh/mbeya.html", r"姆贝亚活动", "Events Mbeya", "event headings are wrong"),
     "Mbeya blocks in another place": ("mbeya.html", r'(<section class="section-media">.*?</section>)(<section hidden class="section-me">.*?</section>)', r"\2\1", "not between the media and the map"),
     "Arusha block hidden": ("arusha.html", r'<section class="section-events"', '<section hidden class="section-events"', "arusha.html: event blocks lost their empty state"),
+    # jackpots
+    "jackpot table missing": ("dodoma.html", r'class="jackpot_block"', "", "0 jackpot tables"),
+    "jackpot row missing": ("arusha.html", r'<div class="jackpot_card"><div class="jackpot_card-number">02.*?</div></div></div>', "", "not 5 complete rows"),
+    "Mbeya jackpot row missing": ("zh/mbeya.html", r'<div class="jackpot_card"><div class="jackpot_card-number">02.*?</div></div></div>', "", "not 3 complete rows"),
+    "jackpot without a name": ("mwanza.html", r"ROYAL JACKPOT", "", "not 5 complete rows"),
+    "jackpot without an amount": ("zh/arusha.html", r"4,388,014", "", "not 5 complete rows"),
+    "jackpot in another shape": ("arusha.html", r'(<div class="jackpot_card-number">03</div>)(<div class="text-size-large is-jackpot">[^<]*</div>)', r"\2\1", "not 5 complete rows"),
+    "jackpot heading element missing": ("arusha.html", r"<h3>(TOP 5.*?)</h3>", r"<p>\1</p>", "not 5 complete rows"),
+    "jackpot heading with another number": ("zh/dodoma.html", r"前 5 名", "前 6 名", "does not match 5 rows"),
+    "jackpots on the home page": ("index.html", r"</footer>", '<div class="jackpot_block"></div></footer>', "1 jackpot tables"),
     # privacy notice
     "privacy page not in the sitemap": ("sitemap.xml", r"<url><loc>[^<]*/zh/privacy</loc>.*?</url>", "", "list of addresses is wrong"),
     "privacy page without canonical": ("privacy.html", r'<link rel="canonical"[^>]*>', "", "privacy.html: canonical"),
@@ -158,7 +168,7 @@ class Broken(unittest.TestCase):
         script = (HERE / "overrides" / "pc-live.js").read_text()
         self.assertEqual(set(re.findall(r"\bt\.(\w+)", script)), LIVE_TEXTS)
         looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector(?:All)?\('([^']+)'", script))))
-        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-contact-link"}  # own checks
+        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-contact-link", "jackpot_block", "jackpot_title"}  # own checks
         self.assertLessEqual(looked_up, {*CONTACT_DIALOG, *EVENT_WRAPPERS, *elsewhere})
 
     @unittest.skipUnless(shutil.which("node"), "needs Node.js")
