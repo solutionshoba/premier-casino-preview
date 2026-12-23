@@ -10,6 +10,7 @@ import hashlib
 import html
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 PRODUCTION_URL = "https://www.premiercasino.tz/"
@@ -61,7 +62,7 @@ html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Mi
    one system font for all Chinese characters instead of a mix. */
 @font-face{font-family:"PC Faberge Latin";src:url("./FABERGE_FILE") format("opentype");font-display:swap}
 html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
-/* Jackpots from the CRM: names in capitals like the built-in ones, and room for long ones. */
+/* Jackpots from the CRM: names in capitals as in the design, and room for long ones. */
 .jackpot_card .is-jackpot{min-width:0;text-transform:uppercase;overflow-wrap:anywhere}
 .jackpot_value{flex:none}
 @media(max-width:479px){.jackpot_value{flex-wrap:wrap}}
@@ -240,6 +241,27 @@ def privacy_link(text):
     return text.replace(last, last + '<div class="footer_list-item"><a href="/privacy" class="footer_link">Privacy notice</a></div>')
 
 
+def notice_date():
+    """Date of the privacy notice, for the sitemap."""
+    updated = re.search(r"Last updated: (\d+ \w+ \d{4})", PRIVACY_NOTICE.read_text())[1]
+    return datetime.strptime(updated, "%d %B %Y").date().isoformat()
+
+
+def empty_jackpots(text):
+    """City pages: no built-in amounts. The block stays hidden until pc-live.js has rows from the CRM.
+
+    Its heading loses Webflow's fade-in, which starts only on a scroll and would leave the
+    heading invisible when the block appears in front of the visitor.
+    """
+    text, count = re.subn(
+        r'<section (class="section-jackpot">(?:<div class="[^"]*">)*<div )data-w-id="[^"]*"(?: style="opacity:0")? '
+        r'(class="jackpot_title">.*?<div class="jackpot_block">)<div class="jackpot_card">.*?(</div></div></section>)',
+        r"<section hidden \1\2\3", text, flags=re.S)
+    if count != 1:
+        raise ValueError("Jackpot block changed")
+    return text
+
+
 def add_event_lists(text, donor, city, donor_city):
     """Give a city page the two event blocks of another city, in the same place.
 
@@ -338,13 +360,14 @@ def sitemap(routes, languages, site_url, lastmod):
     for route in routes:
         if route in UNLISTED:
             continue
+        changed = notice_date() if route == "/privacy" else lastmod
         alternates = "".join(
             f'<xhtml:link rel="alternate" hreflang="{settings["html"]}" href="{root}{page_path(route, settings["prefix"])}"/>'
             for settings in languages.values()
         ) + f'<xhtml:link rel="alternate" hreflang="x-default" href="{root}{page_path(route)}"/>'
         for settings in languages.values():
             entries.append(
-                f'<url><loc>{root}{page_path(route, settings["prefix"])}</loc><lastmod>{lastmod}</lastmod>{alternates}</url>'
+                f'<url><loc>{root}{page_path(route, settings["prefix"])}</loc><lastmod>{changed}</lastmod>{alternates}</url>'
             )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

@@ -15,8 +15,8 @@ Switch the CRM answers while the bench runs (no restart):
             expiring (two items end a few seconds after the answer) |
             short (of long, only the last items) | edited (sample, one item changed and without its link) |
             empty | error | down (no answer)
-    jackpots: sample | one | ten | long (ten rows, longest texts) | broken (one row without an amount) |
-            empty | error | down
+    jackpots: sample | one | ten | long (ten rows, longest texts and amounts the CRM accepts) |
+            broken (one row without an amount) | partial (status 206) | empty | error | down
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
     notice: ok | own (our /privacy) | none | script | relative (address of the privacy notice)
     retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
@@ -89,9 +89,9 @@ def jackpots(scenario, casino, locale):
     if scenario in ("ten", "long"):
         names = (names * 4)[:10]
     if scenario == "long":
-        names = ["Premier Casino New Year celebration progressive jackpot for all four branches " * 2, "W" * 60, *names[2:]]
-    rows = [{"id": f"j{i}", "name": name.strip(), "amount": 999_999_999_999 if scenario == "long" else 9_120_500 - i * 1_234_567 % 9_000_000,
-             "currency": "TZS", "updatedAt": "2026-12-23T10:00:00Z"} for i, name in enumerate(names)]
+        names = ["Premier Casino New Year celebration progressive jackpot for all four branches", "W" * 80, *names[2:]]
+    rows = [{"id": f"j{i}", "name": name, "amount": 99_999_999_999 if scenario == "long" else 9_120_500 - i * 1_234_567 % 9_000_000,
+             "currency": "TZS", "updatedAt": "2026-12-23T10:00:00.123456+00:00"} for i, name in enumerate(names)]
     if scenario == "broken":
         rows[1]["amount"] = None
     return rows[:1] if scenario == "one" else [] if scenario == "empty" else rows
@@ -221,7 +221,7 @@ class Crm(SimpleHTTPRequestHandler):
             if SCENARIO["jackpots"] == "down":
                 self.close_connection = True
                 return None
-            return self.reply(200, {"jackpots": jackpots(SCENARIO["jackpots"], query["casino"], query["locale"])})
+            return self.reply(206 if SCENARIO["jackpots"] == "partial" else 200, {"jackpots": jackpots(SCENARIO["jackpots"], query["casino"], query["locale"])})
         if url.path == "/api/public/v1/events":
             if SCENARIO["events"] == "error":
                 return self.reply(503, {"ok": False, "error": {"code": "unavailable"}})

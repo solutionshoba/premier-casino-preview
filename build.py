@@ -314,6 +314,8 @@ def build(snapshot, output, base_path, site_url, live=None):
     if live:
         pages = PAGES | production.PAGES
         source["/mbeya"] = production.add_event_lists(source["/mbeya"], source["/arusha"], "Mbeya", "Arusha")
+        for city in production.CASINOS:
+            source[city] = production.empty_jackpots(source[city])
         source["/privacy"] = production.privacy_page(source["/career-role"])
     english = {route: preview_page(route, text, localize, roles, site_url, live) for route, text in source.items()}
     if live:

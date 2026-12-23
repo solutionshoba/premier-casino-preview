@@ -12,11 +12,11 @@ class Element {
   constructor(tag, className = '', ...children) { Object.assign(this, { tag, className, children: [], hidden: false }); this.append(...children); }
   setAttribute(name, value) { this[name] = value; }
   append(...elements) { elements.forEach(element => { element.parent = this; this.children.push(element); }); }
+  replaceChildren(...elements) { this.children = []; this.append(...elements); }
   prepend(element) { element.parent = this; this.children.unshift(element); }
   remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
   all() { return this.children.flatMap(child => [child, ...child.all()]); }
   contains(element) { return element === this || this.all().includes(element); }
-  get lastElementChild() { return this.children[this.children.length - 1]; }
   closest(tag) { return this.tag === tag ? this : this.parent.closest(tag); }
   has(selector) { return selector === this.tag || this.className.split(' ').includes(selector.slice(1)); }
   within(selector) { return Boolean(this.parent) && (this.parent.has(selector) || this.parent.within(selector)); }
@@ -29,24 +29,16 @@ class Element {
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
-// Texts and classes of the jackpot rows as Webflow has them.
-function row([name, amount], i, all) {
-  const div = (className, textContent) => Object.assign(new Element('div', className), { textContent });
-  return new Element('div', i === all.length - 1 ? 'jackpot_card is-last' : 'jackpot_card', div('jackpot_card-number', '0' + (i + 1)),
-    div('text-size-large is-jackpot', name), new Element('div', i ? 'jackpot_value' : 'jackpot_value is-gold',
-      div('jackpot_value-text', amount), div('jackpot_value-text', 'TZS')));
-}
-
 async function page(answer, jackpots = null) {
   const empty = () => new Element('div', 'w-dyn-empty');
   const heading = new Element('h3');
-  heading.firstChild = { textContent: 'TOP 3 ' };
+  heading.firstChild = { textContent: 'TOP 5 ' };
   const body = new Element('body', '',
-    new Element('section', 'section-jackpot', new Element('div', 'jackpot_title', heading),
-      new Element('div', 'jackpot_block', ...[['GRAND', '3,000,000'], ['MAJOR', '1,000,000'], ['MINOR', '100,000']].map(row))),
+    new Element('section', 'section-jackpot', new Element('div', 'jackpot_title', heading), new Element('div', 'jackpot_block')),
     new Element('section', 'section-me', new Element('div', 'me_list-wrapper w-dyn-list', empty())),
     new Element('section', 'section-events', new Element('div', 'events_list-wrapper w-dyn-list', empty())));
-  const state = { answer, jackpots, now: Date.parse('2027-01-01T12:00:00Z'), requests: 0, jackpotRequests: [] };
+  body.querySelector('.section-jackpot').hidden = true;
+  const state = { answer, jackpots, jackpotStatus: 200, now: Date.parse('2027-01-01T12:00:00Z'), requests: 0, jackpotRequests: [] };
   const config = { api: 'https://crm.example/api/public/v1', lang: 'en', casino: 'mbeya', t: { casinos: {} } };
   const onVisible = [];
   const document = {
@@ -60,11 +52,11 @@ async function page(answer, jackpots = null) {
     document, location: new URL('https://www.premiercasino.tz/mbeya'), URL, Intl, AbortController, setTimeout, clearTimeout,
     Date: class extends Date { static now() { return state.now; } },
     fetch: async url => {
-      const reply = body => ({ ok: true, status: 200, headers: new Headers(), json: async () => body });
+      const reply = (body, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body });
       if (new URL(url).pathname.endsWith('/jackpots')) {
         state.jackpotRequests.push(new URL(url).search);
         if (!state.jackpots) throw new TypeError('unreachable');
-        return reply(state.jackpots);
+        return reply(state.jackpots, state.jackpotStatus);
       }
       state.requests += 1;
       if (state.during) state.during();
@@ -77,7 +69,7 @@ async function page(answer, jackpots = null) {
     document, body,
     rows: () => body.querySelector('.jackpot_block').children.map(card => [card.className.slice(13), card.children[2].className.slice(14),
       card.children[0].textContent, card.children[1].textContent, ...card.children[2].children.map(element => element.textContent)].join('|')),
-    top: () => heading.firstChild.textContent,
+    top: () => body.querySelector('.section-jackpot').hidden ? 'hidden' : heading.firstChild.textContent,
     titles: () => body.querySelectorAll('.heading-style-h4').map(element => element.textContent),
     lists: () => ['.me_list', '.events_list', '.w-dyn-empty'].map(selector => body.querySelectorAll(selector).length),
     hidden: () => ['.section-me', '.section-events'].map(selector => body.querySelector(selector).hidden),
@@ -124,38 +116,43 @@ test('a failed request keeps the current items and is not repeated within five m
   assert.deepEqual([mbeya.requests, mbeya.titles()], [2, ['Stays']]);
 });
 
-const jackpot = (name, amount, more) => ({ id: name, name, amount, currency: 'TZS', updatedAt: '2027-01-01T10:00:00Z', ...more });
-const BUILT_IN = ['|is-gold|01|GRAND|3,000,000|TZS', '||02|MAJOR|1,000,000|TZS', 'is-last||03|MINOR|100,000|TZS'];
+const jackpot = (name, amount, more) => ({ id: name, name, amount, currency: 'TZS', updatedAt: '2027-01-01T10:00:00.123456+00:00', ...more });
+const list = (...jackpots) => ({ jackpots });
 
-test('jackpots from the CRM fill the same rows, numbers and heading', async () => {
-  const mbeya = await page([], { jackpots: [jackpot('Grand', 8790403), jackpot(' Major ', 1000), jackpot('Minor', 0)] });
+test('jackpots show what the CRM has, and nothing when it has none', async () => {
+  const mbeya = await page([], list(jackpot('Grand', 8790403), jackpot('Major', 99999999999), jackpot('Minor', 1)));
   assert.deepEqual(mbeya.jackpotRequests, ['?casino=mbeya&locale=en']);
-  assert.deepEqual(mbeya.rows(), ['|is-gold|01|Grand|8,790,403|TZS', '||02|Major|1,000|TZS', 'is-last||03|Minor|0|TZS']);
-  const [first] = mbeya.body.querySelectorAll('.jackpot_card');
-  mbeya.jackpots = { jackpots: [jackpot('Only', 5)] };
+  assert.deepEqual([mbeya.top(), mbeya.rows()],
+    ['TOP 3 ', ['|is-gold|01|Grand|8,790,403|TZS', '||02|Major|99,999,999,999|TZS', 'is-last||03|Minor|1|TZS']]);
+  mbeya.jackpots = list(jackpot('Only', 5));
   await mbeya.comeBack(4);
   assert.equal(mbeya.jackpotRequests.length, 1);
   await mbeya.comeBack(2);
-  assert.deepEqual([mbeya.jackpotRequests.length, mbeya.rows(), mbeya.top()], [2, ['is-last|is-gold|01|Only|5|TZS'], 'TOP 1 ']);
-  mbeya.jackpots = { jackpots: Array.from({ length: 10 }, (_, i) => jackpot('J' + i, i)) };
+  assert.deepEqual([mbeya.jackpotRequests.length, mbeya.top(), mbeya.rows()], [2, 'TOP 1 ', ['is-last|is-gold|01|Only|5|TZS']]);
+  mbeya.jackpots = list();
   await mbeya.comeBack(6);
-  assert.deepEqual([mbeya.rows().length, mbeya.rows()[8], mbeya.rows()[9], mbeya.top()], [10, '||09|J8|8|TZS', 'is-last||10|J9|9|TZS', 'TOP 10 ']);
-  assert.equal(mbeya.body.querySelectorAll('.jackpot_card')[0], first, 'rows on the page are reused');
+  assert.deepEqual([mbeya.top(), mbeya.rows()], ['hidden', []]);
+  mbeya.jackpots = list(...Array.from({ length: 10 }, (_, i) => jackpot('J' + i, i + 1)));
+  await mbeya.comeBack(6);
+  assert.deepEqual([mbeya.top(), mbeya.rows().length, mbeya.rows()[9]], ['TOP 10 ', 10, 'is-last||10|J9|10|TZS']);
 });
 
-test('the rows on the page stay unless the whole answer can be shown', async () => {
-  const good = jackpot('Good', 1);
-  const answers = [null, {}, [], { jackpots: [] }, { jackpots: null }, { jackpots: 'text' }, { jackpots: Array(11).fill(good) },
-    ...[null, jackpot('', 1), jackpot('  ', 1), jackpot(7, 1), jackpot('A', '1'), jackpot('A', 1.5), jackpot('A', -1), jackpot('A', null),
-      jackpot('A', 1, { currency: 'USD' })].map(bad => ({ jackpots: [good, bad] }))];
-  for (const answer of answers) {
-    const mbeya = await page([], answer);
-    assert.deepEqual([mbeya.rows(), mbeya.top()], [BUILT_IN, 'TOP 3 '], JSON.stringify(answer));
+test('an incomplete jackpot answer counts as none: hidden at first, later the confirmed rows stay', async () => {
+  const good = jackpot('Good', 7), without = key => ({ ...jackpot('A', 1), [key]: undefined });
+  const bad = [null, 'text', jackpot(' ', 1, { id: 'a' }), jackpot(7, 1), jackpot('A', '1'), jackpot('A', 1.5), jackpot('A', 0), jackpot('A', -1),
+    jackpot('A', 100000000000), jackpot('A', 1, { currency: 'USD' }), jackpot('A', 1, { updatedAt: 'soon' }), jackpot('A', 1, { id: 'Good' }),
+    ...['id', 'name', 'amount', 'currency', 'updatedAt'].map(without)];
+  const answers = [[null], [{}], [[]], [{ jackpots: null }], [{ jackpots: 'text' }], [list(good), 206], [list(good), 503], [list(), 503],
+    [list(...Array.from({ length: 11 }, (_, i) => jackpot('J' + i, 1)))], ...bad.map(row => [list(good, row)])];
+  for (const [answer, status = 200] of answers) {
+    const mbeya = await page([], list(good));
+    mbeya.jackpots = answer;
+    mbeya.jackpotStatus = status;
+    await mbeya.comeBack(6);
+    const name = JSON.stringify([answer, status]);
+    assert.deepEqual([mbeya.jackpotRequests.length, mbeya.top(), mbeya.rows()], [2, 'TOP 1 ', ['is-last|is-gold|01|Good|7|TZS']], name);
+    if (status === 200) assert.deepEqual([(await page([], answer)).top(), (await page([], answer)).rows()], ['hidden', []], name);
   }
-  const mbeya = await page([], { jackpots: [good] });
-  mbeya.jackpots = { jackpots: [] };
-  await mbeya.comeBack(6);
-  assert.deepEqual(mbeya.rows(), ['is-last|is-gold|01|Good|1|TZS']);
 });
 
 // The address behind "Privacy notice" once the contact dialog has asked the CRM.

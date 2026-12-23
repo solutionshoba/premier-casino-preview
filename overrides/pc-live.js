@@ -71,44 +71,35 @@
   }
 
   // ---------------------------------------------------------------- jackpots
-  function jackpotCard() {
-    const card = node('div', 'jackpot_card');
-    const value = node('div', 'jackpot_value');
-    value.append(node('div', 'jackpot_value-text'), node('div', 'jackpot_value-text'));
-    card.append(node('div', 'jackpot_card-number'), node('div', 'text-size-large is-jackpot'), value);
+  const AMOUNT = new Intl.NumberFormat('en-US'); // 8,790,403 in both languages
+
+  function jackpotCard(row, i, rows) {
+    const card = node('div', i === rows.length - 1 ? 'jackpot_card is-last' : 'jackpot_card');
+    const value = node('div', i ? 'jackpot_value' : 'jackpot_value is-gold');
+    value.append(node('div', 'jackpot_value-text', AMOUNT.format(row.amount)), node('div', 'jackpot_value-text', row.currency));
+    card.append(node('div', 'jackpot_card-number', String(i + 1).padStart(2, '0')), node('div', 'text-size-large is-jackpot', row.name), value);
     return card;
   }
 
-  const isJackpot = row => row && typeof row.name === 'string' && row.name.trim() &&
-    Number.isSafeInteger(row.amount) && row.amount >= 0 && row.currency === 'TZS';
+  const isText = value => typeof value === 'string' && value.trim() !== '';
+  const isJackpot = row => row && isText(row.id) && isText(row.name) && Number.isInteger(row.amount) && row.amount >= 1 &&
+    row.amount <= 99999999999 && row.currency === 'TZS' && isText(row.updatedAt) && !Number.isNaN(Date.parse(row.updatedAt));
 
-  // The built-in rows stay unless every row of the answer can be shown.
+  // No amount is better than a wrong one: only a complete answer changes the block. The build
+  // leaves it hidden and empty; an answer without rows hides it again.
   function jackpots() {
     const block = document.querySelector('.jackpot_block');
     if (!block) return;
     const title = document.querySelector('.jackpot_title').querySelector('h3').firstChild; // "TOP 5 "
-    const amounts = new Intl.NumberFormat('en-US'); // 8,790,403 in both languages
 
     loadAndReturn(async () => {
-      let rows;
-      try {
-        ({ data: { jackpots: rows } } = await feed('jackpots'));
-      } catch { return; }
-      if (!Array.isArray(rows) || !rows.length || rows.length > 10 || !rows.every(isJackpot)) return;
-      // Rows on the page are reused: nothing moves, and Webflow's fade-in goes on.
-      while (block.children.length > rows.length) block.lastElementChild.remove();
-      while (block.children.length < rows.length) block.append(jackpotCard());
-      rows.forEach((row, i) => {
-        const card = block.children[i];
-        const [number, name, value] = card.children;
-        card.className = i === rows.length - 1 ? 'jackpot_card is-last' : 'jackpot_card';
-        value.className = i ? 'jackpot_value' : 'jackpot_value is-gold';
-        number.textContent = String(i + 1).padStart(2, '0');
-        name.textContent = row.name.trim();
-        value.children[0].textContent = amounts.format(row.amount);
-        value.children[1].textContent = row.currency;
-      });
+      const { status, data } = await feed('jackpots').catch(() => ({}));
+      const rows = status === 200 && data && data.jackpots;
+      if (!Array.isArray(rows) || rows.length > 10 || !rows.every(isJackpot)) return;
+      if (new Set(rows.map(row => row.id)).size < rows.length) return;
+      block.replaceChildren(...rows.map(jackpotCard));
       title.textContent = title.textContent.replace(/\d+/, rows.length);
+      block.closest('section').hidden = !rows.length;
     });
   }
 
