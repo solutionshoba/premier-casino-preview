@@ -10,7 +10,8 @@ Switch the CRM answers while the bench runs (no restart):
     curl 'http://127.0.0.1:8732/__scenario?contact=201&events=sample&capability=1'
     contact: 201 | 400 | 400url | 403 | 409 | 429 | 503 | 404 | drop (connection lost) |
              stall201 | stall500 (headers arrive, the body never does)
-    events: sample | long (longest texts the CRM accepts) | empty | error
+    events: sample | long (longest texts the CRM accepts) | soon (no "event" items) |
+            empty | error | down (no answer)
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
     retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
     live: 1 | 0 (pc-live.js fails to load)
@@ -97,6 +98,12 @@ def sample_events(casino):
         {"id": "e3", "kind": "soon", "casino": "arusha", "title": "Poker tournament",
          "summary": "Texas Hold'em, registration at the cashier.", "startsAt": (now + timedelta(days=12)).isoformat(),
          "imageUrl": None},
+        {"id": "m1", "kind": "event", "casino": "mbeya", "title": "Mbeya jazz evening",
+         "summary": "Live jazz by the bar from 8 pm.", "startsAt": (now + timedelta(days=4)).isoformat(),
+         "imageUrl": "/api/public/v1/events/m1/image"},
+        {"id": "m2", "kind": "soon", "casino": "mbeya", "title": "Roulette weekend",
+         "summary": "Special tables on Friday and Saturday.", "startsAt": (now + timedelta(days=10)).isoformat(),
+         "imageUrl": "/api/public/v1/events/m2/image"},
         {"id": "e4", "kind": "soon", "casino": "mwanza", "title": "Old event", "summary": "Must not show.",
          "startsAt": (now - timedelta(days=5)).isoformat()},
         {"id": "e5", "kind": "soon", "casino": "arusha", "title": "Ended a minute ago", "summary": "Must not show.",
@@ -176,8 +183,13 @@ class Crm(SimpleHTTPRequestHandler):
         if url.path == "/api/public/v1/events":
             if SCENARIO["events"] == "error":
                 return self.reply(503, {"ok": False, "error": {"code": "unavailable"}})
-            events = {"empty": list, "long": long_events}.get(
-                SCENARIO["events"], lambda: sample_events(query.get("casino", "all")))()
+            if SCENARIO["events"] == "down":
+                self.close_connection = True
+                return None
+            casino = query.get("casino", "all")
+            soon = lambda: [e for e in sample_events(casino) if e["kind"] == "soon"]  # noqa: E731
+            events = {"empty": list, "long": long_events, "soon": soon}.get(
+                SCENARIO["events"], lambda: sample_events(casino))()
             return self.reply(200, {"events": events})
         if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and self.image:
             return self.reply(200, self.image.read_bytes(), "image/webp")
