@@ -216,7 +216,7 @@
     const privacy = form.querySelector('.pc-privacy');
     const field = name => form.elements.namedItem(name);
     const EDITABLE = ['name', 'email', 'message'];
-    let state = 'idle'; // idle → loading → ready ⇄ sending → sent; off = cannot send
+    let state = 'idle'; // idle → loading → ready ⇄ sending → sent; back to idle when it fails
     let widget = null;
     let token = '';
     let submissionId = null; // one per message: a repeated send is stored once
@@ -248,18 +248,18 @@
       if (widget !== null) { window.turnstile.remove(widget); widget = null; }
     }
 
-    // The fields appear once the form can be used. A temporary failure later leaves them, with the draft.
+    // The fields appear once the form can be used. Hidden fields keep the draft.
     function offer(available) {
       fields.hidden = !available;
       privacy.hidden = !available;
     }
 
-    function switchOff(canRetry) {
-      to(canRetry ? 'idle' : 'off');
-      if (!canRetry) offer(false);
+    // "Try again" and reopening the dialog check once more.
+    function fail() {
+      to('idle');
       dropCaptcha();
       say(t.unavailable, true);
-      retry.hidden = !canRetry;
+      retry.hidden = false;
     }
 
     async function prepare() {
@@ -273,7 +273,7 @@
         const siteKey = data.captcha && data.captcha.siteKey;
         // Without a privacy notice to show, the form is not offered.
         const notice = safeUrl(data.privacyNotice && data.privacyNotice.url);
-        if (!data.capabilities.contactForm || !siteKey || !notice) { switchOff(false); return; }
+        if (!data.capabilities.contactForm || !siteKey || !notice) { offer(false); fail(); return; }
         privacy.href = notice;
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
@@ -287,13 +287,13 @@
             if (status.textContent === t.captcha) say(rejected ? t.captchaRejected : '', rejected);
           },
           'expired-callback': () => { token = ''; },
-          'error-callback': () => { if (state !== 'sending') switchOff(true); return true; },
+          'error-callback': () => { if (state !== 'sending') fail(); return true; },
         });
         offer(true);
         to('ready');
         sayReady();
       } catch {
-        switchOff(true);
+        fail();
       }
     }
 
@@ -329,15 +329,21 @@
       done.focus();
     }
 
+    // The button that was pressed is gone, so the focus moves on.
+    async function checkAgain() {
+      await prepare();
+      (retry.hidden ? field('message') : retry).focus();
+    }
+
     // Name and email stay; the message, its id and the captcha start anew.
     function startAgain() {
       field('message').value = '';
       done.style.display = '';
       again.hidden = true;
       form.hidden = false;
+      offer(false);
       to('idle');
-      prepare();
-      field('message').focus();
+      checkAgain();
     }
 
     async function submit() {
@@ -389,7 +395,7 @@
         rejected = true;
         say(t.captchaRejected, true);
       } else if (error.code === 'unavailable') {
-        switchOff(true);
+        fail();
       } else {
         say(t.failed, true);
       }
@@ -400,7 +406,7 @@
       event.stopPropagation();
       if (state === 'ready') submit();
     });
-    retry.addEventListener('click', prepare);
+    retry.addEventListener('click', checkAgain);
     again.addEventListener('click', startAgain);
     say('');
     fields.disabled = false;
