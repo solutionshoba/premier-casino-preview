@@ -109,6 +109,17 @@ html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_c
 :is(.me_head,.events_card-info)>*{word-break:keep-all}
 :is(.me_head,.events_card-info)>:last-child{flex:none;text-align:right}
 @media(max-width:991px){.me_head,.events_card-info{gap:1.5rem}}
+/* "Soon in …": lines across the whole container between the items, none after the last one. Before
+   the FAQ one line closes the block, midway between the last item and the big letters of the
+   FAQ heading; on the city pages the edge of the map does. */
+.events_card-content{border-bottom:0}
+.events_list-item+.events_list-item{padding-top:2.5rem;border-top:1px solid #202020}
+.section-events:has(+.section-faq){padding-bottom:0}
+.section-events:has(+.section-faq) .events_list{padding-bottom:7.5rem;border-bottom:1px solid #202020}
+.pc-no-image{display:flex;justify-content:center;align-items:center;background:var(--gray--900);border:1px solid #202020}
+.pc-no-image img{width:5.4rem;height:auto;opacity:.4}
+@media(max-width:991px){.events_list-item+.events_list-item{padding-top:1.25rem}.section-events:has(+.section-faq) .events_list{padding-bottom:5.5rem}.pc-no-image img{width:4rem}}
+@media(max-width:479px){.pc-no-image{display:none}.events_list{gap:0}.events_list-item+.events_list-item{padding-top:2.25rem}.section-events:has(+.section-faq){padding-bottom:2rem}.section-events:has(+.section-faq) .events_list{padding-bottom:3.5rem}}
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
@@ -533,4 +544,4 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
-<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": "mbeya", "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.44522cb978d0.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
+<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": "mbeya", "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.b3ae73e48689.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
