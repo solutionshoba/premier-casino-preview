@@ -10,6 +10,8 @@
   "Please complete the security check.": "请完成安全验证。",
   "Please check the highlighted fields.": "请检查标出的字段。",
   "Close": "关闭",
+  "Send another message": "再发送一条消息",
+  "The security check did not go through, so your message was not sent. Please press Send again.": "安全验证未通过，消息尚未发送。请再次点击“发送”。",
   "Too many messages were sent. You can try again after {time}.": "发送的消息过多，请在 {time} 后再试。",
   "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。",
   "An earlier version of your message has already arrived. Press Send again to send this version too.": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。",

@@ -273,27 +273,45 @@
     const send = form.querySelector('button[type=submit]');
     const retry = form.querySelector('.pc-retry');
     const captchaBox = form.querySelector('.pc-captcha');
+    const fields = form.querySelector('fieldset');
+    const again = dialog.querySelector('.pc-again');
     const field = name => form.elements.namedItem(name);
     const EDITABLE = ['name', 'email', 'message'];
-    let state = 'idle'; // idle → loading → ready ⇄ sending | cooldown; off = cannot send
+    let state = 'idle'; // idle → loading → ready ⇄ sending → sent; off = cannot send
     let widget = null;
     let token = '';
     let submissionId = null; // one per message: a repeated send is stored once
+    let rejected = false; // the CRM did not accept the last captcha token
+    let waitUntil = 0; // end of the CRM's rate limit, whatever happens to the captcha
+    let waitTimer;
 
     function say(message, isError) {
       status.dataset.kind = isError ? 'error' : '';
       status.textContent = message || '';
     }
 
+    const waiting = () => Date.now() < waitUntil;
+
     function to(next) {
       state = next;
-      send.disabled = next !== 'ready';
+      fields.disabled = next === 'sending'; // what was sent is what the visitor sees
+      send.disabled = next !== 'ready' || waiting();
+    }
+
+    // Ready to send, or the time from which it is possible again. The minute is rounded up.
+    function sayReady() {
+      say(waiting() ? t.rateLimited.replace('{time}', new Intl.DateTimeFormat(config.lang, { hour: 'numeric', minute: '2-digit' })
+        .format(waitUntil + 59999)) : '', waiting());
+    }
+
+    function dropCaptcha() {
+      token = '';
+      if (widget !== null) { window.turnstile.remove(widget); widget = null; }
     }
 
     function switchOff(canRetry) {
       to(canRetry ? 'idle' : 'off');
-      token = '';
-      if (widget !== null) { window.turnstile.remove(widget); widget = null; }
+      dropCaptcha();
       say(t.unavailable, true);
       retry.hidden = !canRetry;
     }
@@ -317,13 +335,13 @@
           action: 'contact',
           callback: value => {
             token = value;
-            if (status.textContent === t.captcha) say('');
+            if (status.textContent === t.captcha) say(rejected ? t.captchaRejected : '', rejected);
           },
           'expired-callback': () => { token = ''; },
           'error-callback': () => { if (state !== 'sending') switchOff(true); return true; },
         });
         to('ready');
-        say('');
+        sayReady();
       } catch {
         switchOff(true);
       }
@@ -341,19 +359,35 @@
     }
 
     function coolDown(seconds) {
-      const end = Date.now() + seconds * 1000;
-      to('cooldown');
-      // The shown minute is rounded up, so that it is never too early.
-      say(t.rateLimited.replace('{time}', new Intl.DateTimeFormat(config.lang, { hour: 'numeric', minute: '2-digit' })
-        .format(end + 59999)), true);
-      setTimeout(() => { if (state === 'cooldown') { to('ready'); say(''); } }, seconds * 1000);
+      waitUntil = Date.now() + seconds * 1000;
+      checkWait();
+    }
+
+    function checkWait() {
+      clearTimeout(waitTimer);
+      if (waiting()) waitTimer = setTimeout(checkWait, waitUntil - Date.now() + 50);
+      if (state === 'ready') { to('ready'); sayReady(); }
     }
 
     function sent() {
       submissionId = null;
+      dropCaptcha();
+      to('sent');
       form.hidden = true;
       done.style.display = 'block';
+      again.hidden = false;
       done.focus();
+    }
+
+    // Name and email stay; the message, its id and the captcha start anew.
+    function startAgain() {
+      field('message').value = '';
+      done.style.display = '';
+      again.hidden = true;
+      form.hidden = false;
+      to('idle');
+      prepare();
+      field('message').focus();
     }
 
     async function submit() {
@@ -362,6 +396,9 @@
       markFields(invalid);
       if (invalid.length) { say(t.validation, true); return; }
       if (!token) { say(t.captcha, true); return; }
+      if (waiting()) { to('ready'); sayReady(); return; }
+      rejected = false;
+      const focused = document.activeElement;
       submissionId = submissionId || crypto.randomUUID();
       to('sending');
       say(t.sending);
@@ -386,6 +423,7 @@
       token = '';
       window.turnstile.reset(widget); // a token works once
       to('ready');
+      if (document.activeElement === document.body) focused.focus(); // lost when the fields were locked
       const error = (answer && answer.data && answer.data.error) || {};
       if (!answer || (answer.status >= 500 && !error.code)) {
         say(t.uncertain, true); // the same submissionId makes the next try safe
@@ -398,7 +436,8 @@
         markFields(EDITABLE.filter(name => name in error.fields));
         say(t.validation, true);
       } else if (error.code === 'captcha') {
-        say(t.captcha, true);
+        rejected = true;
+        say(t.captchaRejected, true);
       } else if (error.code === 'unavailable') {
         switchOff(true);
       } else {
@@ -412,8 +451,9 @@
       if (state === 'ready') submit();
     });
     retry.addEventListener('click', prepare);
+    again.addEventListener('click', startAgain);
     say('');
-    form.querySelector('fieldset').disabled = false;
+    fields.disabled = false;
     return prepare;
   }
 

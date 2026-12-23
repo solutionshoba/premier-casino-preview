@@ -49,10 +49,10 @@ html:has(.pc-dialog[open]){overflow:hidden}
 .pc-contact [aria-invalid=true]{border-color:#ffd0c7!important}
 /* The Chinese accent-font subset lacks some form words; Chinese placeholders use the body font. */
 html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;font-style:normal}
-.pc-retry{display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
+:is(.pc-retry,.pc-again){display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
 .pc-contact .pc-retry{margin-top:0}
 .role-preview-primary .pc-retry{display:flex;margin-top:0}
-.pc-retry:hover{background:var(--gold);color:var(--black)}
+:is(.pc-retry,.pc-again):hover{background:var(--gold);color:var(--black)}
 /* Chinese headings that arrive at runtime (events, vacancies) can hold any character. The brand
    font family carries only a subset of Chinese glyphs, so they take the Latin brand font and
    one system font for all Chinese characters instead of a mix. */
@@ -112,6 +112,7 @@ LIVE_TEXT = {
     "unavailable": "Messages cannot be sent from the website right now. Please try again later.",
     "validation": "Please check the highlighted fields.",
     "captcha": "Please complete the security check.",
+    "captchaRejected": "The security check did not go through, so your message was not sent. Please press Send again.",
     "sending": "Sending…",
     "failed": "Oops! Something went wrong while submitting the form.",
     "uncertain": "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.",
@@ -126,7 +127,7 @@ LIVE_TEXT = {
 
 # Page text set in the body font: Chinese comes from the system font, not from the subsets.
 BODY_FONT_TEXT = re.compile(
-    r'<(p|button)\b[^>]*class="(?:pc-status|pc-retry|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
+    r'<(p|button)\b[^>]*class="(?:pc-status|pc-retry|pc-again|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
 
 
 def live_style(asset_files):
