@@ -33,11 +33,11 @@ EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "en": lambda route: [f"Events {route[1:].capitalize()}", f"Soon in {route[1:].capitalize()}"],
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
 }
-JACKPOTS = {"/arusha": 5, "/dodoma": 5, "/mbeya": 3, "/mwanza": 5}  # built-in rows
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
-PRIVACY_NOTICE = {  # heading, number of sections, last line
-    "en": ("Privacy Notice", 5, "Last updated: 23 December 2026"),
-    "zh-Hans": ("隐私声明", 5, "最后更新：2026年12月23日"),
+NOTICE_DATE = "2026-12-23"
+NOTICE_TEXT = {  # SHA-256 of the approved text
+    "en": "c69a39b39b53be02e43056b9cefa7aec190bdbe4b14db55a0ffc5ef1851683dc",
+    "zh-Hans": "c9f985b374fabe1a7debef24875dff95989535c7316a4e882b748e0b08cfed66",
 }
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
@@ -192,14 +192,14 @@ def check_live_page(root, route, lang, text, page, mode, site):
         yield "live script missing or different from its name"
     yield from check_event_blocks(route, lang, text, page)
     yield from check_jackpots(route, text, page)
-    notices = [attrs.get("href") for attrs in page.with_class("footer_link") if "privacy" in attrs.get("href", "")]
+    notices = [attrs.get("href") for tag, attrs in page.elements if tag == "a"
+               and attrs.get("class") == "footer_link" and "privacy" in attrs.get("href", "")]
     if notices != [address("/privacy", prefix)] * expected:
         yield f"privacy notice links in the footer: {notices}"
     if route == "/privacy":
-        main = "".join(re.findall(r'<main class="pc-notice.*?</main>', text, re.S))
-        lines = re.findall(r"<(?:h1|h2|p)\b[^>]*>([^<]+)<", main)
-        if not lines or (lines[0], main.count("<h2"), lines[-1]) != PRIVACY_NOTICE[lang]:
-            yield "privacy notice text is wrong or incomplete"
+        digest = notice_digest(text)
+        if digest != NOTICE_TEXT[lang]:
+            yield f"privacy notice is not the approved text (SHA-256 {digest})"
 
     # careers module, and no vacancies before it has asked the CRM
     if route in ("/careers", "/career-role"):
@@ -282,22 +282,21 @@ def check_event_blocks(route, lang, text, page):
 
 
 def check_jackpots(route, text, page):
-    """The built-in rows, in the exact shape that the script fills with rows from the CRM."""
-    if len(page.with_class("jackpot_block")) != (route in JACKPOTS):
-        yield f"{len(page.with_class('jackpot_block'))} jackpot tables"
-    if route not in JACKPOTS:
-        return
-    row = (r'<div class="jackpot_card( is-last)?"><div class="jackpot_card-number">(\d\d)</div>'
-           r'<div class="text-size-large is-jackpot">[^<]*\w[^<]*</div><div class="jackpot_value( is-gold)?">'
-           r'<div class="jackpot_value-text">\d{1,3}(?:[.,]\d{3})*</div><div class="jackpot_value-text">TZS</div></div></div>')
-    table = re.search(rf'<div class="jackpot_title"[^>]*><h3>([^<]+)<span.*?<div class="jackpot_block">((?:{row})+)</div></div></section>',
-                      re.sub(r'<div data-w-id="[^"]*"(?: style="[^"]*")? class="jackpot_title"', '<div class="jackpot_title"', text), re.S)
-    count = JACKPOTS[route]
-    expected = [(" is-last" if i == count else "", f"{i:02}", " is-gold" if i == 1 else "") for i in range(1, count + 1)]
-    if not table or re.findall(row, table[2]) != expected:
-        yield f"jackpot table is not {count} complete rows"
-    elif re.findall(r"\d+", table[1]) not in ([], [str(count)]):
-        yield f"jackpot heading {table[1].strip()!r} does not match {count} rows"
+    """Amounts come only from the CRM: the block is there, hidden and without rows."""
+    if any("TZS" in shown for shown in page.shown):
+        yield "jackpot amount in the page"
+    headings = re.findall(r'<section hidden class="section-jackpot">(?:<div class="[^"]*">)*<h3>([^<]+)<span [^<]*</span></h3></div>'
+                          r'<div class="jackpot_block"></div></div></section>', text)
+    if not len(headings) == len(page.with_class("jackpot_block")) == (route in CASINOS):
+        yield "jackpot block missing, visible or not empty"
+    if any(bool(re.search(r"\d", heading)) != (route != "/mbeya") for heading in headings):
+        yield "jackpot heading has no number for the script"
+
+
+def notice_digest(text):
+    notice = Page()
+    notice.feed("".join(re.findall(r'<main class="pc-notice.*?</main>', text, re.S)))
+    return hashlib.sha256(" ".join(" ".join(notice.shown).split()).encode()).hexdigest()
 
 
 def check_live_files(root, mode, site):
@@ -330,6 +329,8 @@ def check_live_files(root, mode, site):
         links = {(link.get("hreflang"), link.get("href")) for link in entry.findall(XHTML + "link")}
         if loc in wanted and links != wanted[loc]:
             yield f"sitemap.xml: wrong language links for {loc}"
+        if loc.endswith("/privacy") and entry.findtext(SITEMAP + "lastmod") != NOTICE_DATE:
+            yield f"sitemap.xml: {loc} without the date of the notice"
         try:
             date.fromisoformat(entry.findtext(SITEMAP + "lastmod", ""))
         except ValueError:
