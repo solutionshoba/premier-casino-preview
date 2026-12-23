@@ -21,9 +21,11 @@ CASINOS = {"/arusha": "arusha", "/dodoma": "dodoma", "/mbeya": "mbeya", "/mwanza
 # Hidden or query-driven pages: no canonical link and no sitemap entry. Lucky is hidden.
 UNLISTED = {"/career-role", "/lucky"}
 NOINDEX = {"/lucky"}
+PAGES = {"/privacy": "privacy.html"}  # pages that Webflow and the preview do not have
 LIVE_SCRIPT = Path(__file__).parent / "overrides" / "pc-live.js"
 CONTACT_DIALOG = Path(__file__).parent / "overrides" / "contact-dialog.html"
-ROUTES = re.compile(r'href="/((?:arusha|dodoma|mbeya|mwanza|careers|career-role|lucky)?)((?:[?#][^"]*)?)"')
+PRIVACY_NOTICE = Path(__file__).parent / "overrides" / "privacy.html"
+ROUTES = re.compile(r'href="/((?:arusha|dodoma|mbeya|mwanza|careers|career-role|lucky|privacy)?)((?:[?#][^"]*)?)"')
 LOCAL_ASSET = re.compile(r"""(?<=["'(\s,])\.{1,2}/assets/""")
 
 LIVE_STYLE = """<style>
@@ -126,9 +128,11 @@ LIVE_TEXT = {
 }
 
 
-# Page text set in the body font: Chinese comes from the system font, not from the subsets.
+# Text outside the brand fonts (titles, body font) and the privacy notice: Chinese comes from
+# system fonts, not from the subsets.
 BODY_FONT_TEXT = re.compile(
-    r'<(p|button|a)\b[^>]*class="(?:pc-status|pc-retry|pc-again|pc-privacy|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
+    r'<title>.*?</title>|<(p|button|a|main)\b[^>]*class="(?:pc-notice|footer_link|pc-status|pc-retry|pc-again|pc-privacy|'
+    r'careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
 
 
 def live_style(asset_files):
@@ -212,6 +216,24 @@ def contact_dialog(text):
     text = CONTACT_LINK.sub(
         '<a href="#_contact" id="_contact-link" class="button-2 w-inline-block pc-contact-link" aria-haspopup="dialog">', text)
     return text.replace("</footer>", "</footer>" + dialog, 1)
+
+
+def privacy_page(shell):
+    """The privacy notice between the header and footer of the role page, without its careers module."""
+    text = re.sub(r"<script\b[^>]*>.*?</script\s*>", lambda m: "" if "const CRM =" in m[0] else m[0], shell, flags=re.S)
+    text, titles = re.subn(r"<title>[^<]*", "<title>Privacy Notice | Premier Casino", text)
+    text, mains = re.subn(r"<main\b.*</main>", lambda _: PRIVACY_NOTICE.read_text().strip(), text, flags=re.S)
+    if (titles, mains) != (1, 1):
+        raise ValueError("Role page changed")
+    return text
+
+
+def privacy_link(text):
+    """Link the privacy notice at the end of the footer's "Legal" list. Lucky has no footer."""
+    last = 'class="footer_link">Responsible Gaming</a></div>'
+    if text.count(last) != text.count("<footer"):
+        raise ValueError("Footer changed")
+    return text.replace(last, last + '<div class="footer_list-item"><a href="/privacy" class="footer_link">Privacy notice</a></div>')
 
 
 def add_event_lists(text, donor, city, donor_city):

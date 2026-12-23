@@ -45,6 +45,14 @@
     }
   }
 
+  // Chinese pages open the Chinese version of our own privacy notice.
+  function inPageLanguage(notice) {
+    const url = new URL(notice);
+    const own = url.host === location.host || /^(www\.)?premiercasino\.tz$/.test(url.host);
+    if (own && url.pathname === '/privacy' && config.lang === 'zh-Hans') url.pathname = '/zh/privacy';
+    return url.href;
+  }
+
   // ---------------------------------------------------------------- events
   const DATE = new Intl.DateTimeFormat(config.lang, {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Dar_es_Salaam',
@@ -275,7 +283,7 @@
         // Without a privacy notice to show, the form is not offered.
         const notice = safeUrl(data.privacyNotice && data.privacyNotice.url);
         if (!data.capabilities.contactForm || !siteKey || !notice) { offer(false); fail(); return; }
-        privacy.href = notice;
+        privacy.href = inPageLanguage(notice);
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
           sitekey: siteKey,

@@ -16,7 +16,7 @@ Switch the CRM answers while the bench runs (no restart):
             short (of long, only the last items) | edited (sample, one item changed and without its link) |
             empty | error | down (no answer)
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
-    notice: ok | none | script | relative (address of the privacy notice)
+    notice: ok | own (our /privacy) | none | script | relative (address of the privacy notice)
     retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
     live: 1 | 0 (pc-live.js fails to load)
 The captcha uses Cloudflare's public test key, which always passes.
@@ -38,7 +38,7 @@ REAL_CRM = "https://premier-hr-crm.vercel.app"
 SCENARIO = {"contact": "201", "events": "sample", "capability": "1", "vacancies": "ok", "notice": "ok",
             "retry": "600", "expose": "1", "live": "1"}
 STALL_SECONDS = 60
-NOTICES = {"ok": "https://example.com/privacy-notice", "script": "javascript:alert(1)", "relative": "/privacy"}
+NOTICES = {"ok": "https://example.com/privacy-notice", "own": "https://www.premiercasino.tz/privacy", "script": "javascript:alert(1)", "relative": "/privacy"}
 RECEIVED = []
 
 
