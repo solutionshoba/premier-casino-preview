@@ -328,7 +328,7 @@ def build(snapshot, output, base_path, site_url, live=None):
             if live:
                 text = production.prefix_links(text, prefix)
                 text = production.careers_for_language(text, prefix, translator.text) if prefix else text
-                text = text.replace("</head>", production.head_links(route, site_url, prefix) + "</head>", 1)
+                text = text.replace("</head>", production.head_links(route, site_url, prefix, live["stand"]) + "</head>", 1)
                 text = text.replace("</body>", production.live_config(
                     route, settings["html"], live["crm"], "/" + union, translator.text) + "</body>", 1)
             text = language_switch(text, lang, filename, site_url, clean=bool(live))
@@ -350,35 +350,51 @@ def build(snapshot, output, base_path, site_url, live=None):
     if live:
         lastmod = json.loads((snapshot / "manifest.json").read_text())["capturedAt"][:10]
         languages = {code: {**s, "prefix": "/" + s["dir"] if s["dir"] else ""} for code, s in LANGUAGES.items()}
-        (output / "sitemap.xml").write_text(production.sitemap(PAGES, languages, site_url, lastmod))
-        (output / "robots.txt").write_text(production.robots(site_url))
+        if live["stand"]:
+            (output / "sitemap.xml").unlink(missing_ok=True)
+        else:
+            (output / "sitemap.xml").write_text(production.sitemap(PAGES, languages, site_url, lastmod))
+        (output / "robots.txt").write_text(production.robots(site_url, live["stand"]))
     else:
         (output / ".nojekyll").touch()
     if uncovered:
         raise ValueError("Run fonts.py again; the Chinese fonts lack: " + "".join(sorted(uncovered)))
     if missing:
         raise ValueError("Untranslated strings:\n" + json.dumps(missing, ensure_ascii=False, indent=1))
-    mode = "production" if live else "preview"
+    mode = "preview" if not live else "test stand" if live["stand"] else "production site"
     print(f"Built the {mode}: {len(PAGES)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="production-webflow folder from the migration archive")
-    parser.add_argument("--production", action="store_true",
-                        help="Build the live site for www.premiercasino.tz (default output: site/)")
-    parser.add_argument("--output", type=Path, help="Output folder (default: docs/, or site/ with --production)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--production", action="store_true",
+                      help="Build the live site for www.premiercasino.tz (default output: site/)")
+    mode.add_argument("--test-stand", action="store_true",
+                      help="Build the live site for a test address: development CRM, noindex, only the hostnames "
+                           "given with --careers-host (default output: stand/)")
+    parser.add_argument("--output", type=Path, help="Output folder (default: docs/, site/ or stand/ by mode)")
     parser.add_argument("--base-path", default="/premier-casino-preview/", help="Preview: mount point used by the 404 page")
     parser.add_argument("--site-url", help="Public address of the output folder, used for social preview images, "
                         "hreflang, canonical links and the sitemap")
-    parser.add_argument("--crm-url", default=production.CRM_URL, help="Production: HR CRM address")
+    parser.add_argument("--crm-url", help=f"HR CRM address (default: {production.CRM_URL}, "
+                        f"with --test-stand {production.STAND_CRM_URL})")
     parser.add_argument("--careers-host", action="append", default=[],
-                        help="Production: extra hostname where the careers module may call the CRM (repeatable)")
+                        help="Extra hostname where the careers module may call the CRM (repeatable)")
     args = parser.parse_args()
     here = Path(__file__).parent
-    if args.production:
-        live = {"crm": args.crm_url.rstrip("/"), "hosts": production.CAREERS_HOSTS + tuple(args.careers_host)}
-        build(args.snapshot, args.output or here / "site", "/", args.site_url or production.PRODUCTION_URL, live)
+    if args.production or args.test_stand:
+        stand = args.test_stand
+        if stand and not args.careers_host:
+            parser.error("--test-stand needs the hostname of the stand: --careers-host NAME")
+        live = {
+            "crm": (args.crm_url or (production.STAND_CRM_URL if stand else production.CRM_URL)).rstrip("/"),
+            "hosts": (() if stand else production.CAREERS_HOSTS) + tuple(args.careers_host),
+            "stand": stand,
+        }
+        site_url = args.site_url or (f"https://{args.careers_host[0]}/" if stand else production.PRODUCTION_URL)
+        build(args.snapshot, args.output or here / ("stand" if stand else "site"), "/", site_url, live)
     else:
         build(args.snapshot, args.output or here / "docs", args.base_path,
               args.site_url or "https://solutionshoba.github.io/premier-casino-preview/")

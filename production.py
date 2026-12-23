@@ -3,6 +3,7 @@
 Unlike the preview, production pages are indexable, keep the live careers module from the
 Webflow site (production HR CRM), send the contact form to the CRM, fill the events and
 "Soon in …" lists from the CRM and use extensionless, root-absolute links (Vercel cleanUrls).
+The test stand is the same build on the development CRM, kept out of search results.
 """
 
 import hashlib
@@ -13,6 +14,7 @@ from pathlib import Path
 
 PRODUCTION_URL = "https://www.premiercasino.tz/"
 CRM_URL = "https://premier-hr-crm.vercel.app"
+STAND_CRM_URL = "https://premier-hr-crm-dev.vercel.app"
 # Hostnames where the careers module calls the CRM; the CRM must allow the same origins.
 CAREERS_HOSTS = ("www.premiercasino.tz", "premiercasino.tz", "staging.premiercasino.tz")
 CASINOS = {"/arusha": "arusha", "/dodoma": "dodoma", "/mbeya": "mbeya", "/mwanza": "mwanza"}
@@ -266,11 +268,11 @@ def page_path(route, prefix=""):
     return prefix + route
 
 
-def head_links(route, site_url, prefix):
+def head_links(route, site_url, prefix, stand=False):
     tags = ""
-    if route in NOINDEX:
+    if stand or route in NOINDEX:
         tags += '<meta name="robots" content="noindex">'
-    if route not in UNLISTED:
+    if not stand and route not in UNLISTED:
         tags += f'<link rel="canonical" href="{site_url.rstrip("/")}{page_path(route, prefix)}">'
     return tags
 
@@ -307,7 +309,9 @@ def sitemap(routes, languages, site_url, lastmod):
     )
 
 
-def robots(site_url):
+def robots(site_url, stand=False):
+    if stand:  # crawlers must be able to read the noindex tags
+        return "User-agent: *\nAllow: /\n"
     return f"User-agent: *\nAllow: /\n\nSitemap: {site_url}sitemap.xml\n"
 
 
