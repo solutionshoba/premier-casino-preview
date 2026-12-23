@@ -77,16 +77,17 @@ html:has(.pc-dialog[open]){overflow:hidden}
 .pc-contact button.form-button:hover:not(:disabled){background-color:var(--gold)}
 .pc-contact button.form-button:disabled{opacity:.5;cursor:default}
 .pc-contact .pc-message{position:relative;display:flex;flex-direction:column}
+.pc-contact .pc-privacy{width:fit-content;color:var(--gold);font-size:.9rem;line-height:1.4;text-decoration:underline}
 /* The status stays rendered while empty, so that screen readers announce every change. */
 .pc-contact .pc-status{margin:0;font-size:.9rem;line-height:1.4;color:#e8c688}
 .pc-contact .pc-status[data-kind=error]{color:#ffd0c7}
 .pc-contact [aria-invalid=true]{border-color:#ffd0c7!important}
 /* The Chinese accent-font subset lacks some form words; Chinese placeholders use the body font. */
 html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;font-style:normal}
-.pc-retry{display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
+:is(.pc-retry,.pc-again){display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
 .pc-contact .pc-retry{margin-top:0}
 .role-preview-primary .pc-retry{display:flex;margin-top:0}
-.pc-retry:hover{background:var(--gold);color:var(--black)}
+:is(.pc-retry,.pc-again):hover{background:var(--gold);color:var(--black)}
 /* Chinese headings that arrive at runtime (events, vacancies) can hold any character. The brand
    font family carries only a subset of Chinese glyphs, so they take the Latin brand font and
    one system font for all Chinese characters instead of a mix. */
@@ -254,11 +255,13 @@ html {
 </div>
 <div class="pc-hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>
 </fieldset>
+<a class="pc-privacy" target="_blank" rel="noopener" hidden>Privacy notice</a>
 <p class="pc-status" role="status" data-kind="error">Messages cannot be sent from the website right now. Please try again later.</p>
 <button type="button" class="pc-retry" hidden>Try again</button>
 <div class="pc-captcha"></div>
 </form>
 <div class="success w-form-done" tabindex="-1"><div>Thank you! Your submission has been received!</div></div>
+<button type="button" class="pc-again" hidden>Send another message</button>
 </div>
 </div>
 </dialog>
@@ -521,4 +524,4 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
-<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "en", "casino": "dodoma", "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "Loading the security check…", "unavailable": "Messages cannot be sent from the website right now. Please try again later.", "validation": "Please check the highlighted fields.", "captcha": "Please complete the security check.", "sending": "Sending…", "failed": "Oops! Something went wrong while submitting the form.", "uncertain": "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.", "conflict": "An earlier version of your message has already arrived. Press Send again to send this version too.", "rateLimited": "Too many messages were sent. You can try again after {time}.", "allLocations": "All Branches", "disclaimer": "18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.", "casinos": {"arusha": "Arusha", "dodoma": "Dodoma", "mbeya": "Mbeya", "mwanza": "Mwanza"}}}</script><script src="/assets/pc-live.457be2570606.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
+<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "en", "casino": "dodoma", "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "Loading the security check…", "unavailable": "Messages cannot be sent from the website right now. Please try again later.", "validation": "Please check the highlighted fields.", "captcha": "Please complete the security check.", "captchaRejected": "The security check did not go through, so your message was not sent. Please press Send again.", "sending": "Sending…", "failed": "Oops! Something went wrong while submitting the form.", "uncertain": "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.", "conflict": "An earlier version of your message has already arrived. Press Send again to send this version too.", "rateLimited": "Too many messages were sent. You can try again after {time}.", "allLocations": "All Branches", "disclaimer": "18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.", "casinos": {"arusha": "Arusha", "dodoma": "Dodoma", "mbeya": "Mbeya", "mwanza": "Mwanza"}}}</script><script src="/assets/pc-live.2744037079f5.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
