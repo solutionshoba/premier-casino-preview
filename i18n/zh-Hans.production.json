@@ -10,6 +10,7 @@
   "Please complete the security check.": "请完成安全验证。",
   "Please check the highlighted fields.": "请检查标出的字段。",
   "Close": "关闭",
+  "Privacy notice": "隐私声明",
   "Send another message": "再发送一条消息",
   "The security check did not go through, so your message was not sent. Please press Send again.": "安全验证未通过，消息尚未发送。请再次点击“发送”。",
   "Too many messages were sent. You can try again after {time}.": "发送的消息过多，请在 {time} 后再试。",

@@ -275,6 +275,7 @@
     const captchaBox = form.querySelector('.pc-captcha');
     const fields = form.querySelector('fieldset');
     const again = dialog.querySelector('.pc-again');
+    const privacy = form.querySelector('.pc-privacy');
     const field = name => form.elements.namedItem(name);
     const EDITABLE = ['name', 'email', 'message'];
     let state = 'idle'; // idle → loading → ready ⇄ sending → sent; off = cannot send
@@ -325,7 +326,11 @@
         const { data } = await request('/vacancies');
         if (!data || !data.capabilities) throw new Error('config');
         const siteKey = data.captcha && data.captcha.siteKey;
-        if (!data.capabilities.contactForm || !siteKey) { switchOff(false); return; }
+        // Without a privacy notice to show, the form is not offered.
+        const notice = safeUrl(data.privacyNotice && data.privacyNotice.url);
+        privacy.hidden = !notice;
+        if (notice) privacy.href = notice;
+        if (!data.capabilities.contactForm || !siteKey || !notice) { switchOff(false); return; }
         const turnstile = await loadTurnstile();
         widget = turnstile.render(captchaBox, {
           sitekey: siteKey,

@@ -43,6 +43,7 @@ html:has(.pc-dialog[open]){overflow:hidden}
 .pc-contact button.form-button:hover:not(:disabled){background-color:var(--gold)}
 .pc-contact button.form-button:disabled{opacity:.5;cursor:default}
 .pc-contact .pc-message{position:relative;display:flex;flex-direction:column}
+.pc-contact .pc-privacy{width:fit-content;color:var(--gold);font-size:.9rem;line-height:1.4;text-decoration:underline}
 /* The status stays rendered while empty, so that screen readers announce every change. */
 .pc-contact .pc-status{margin:0;font-size:.9rem;line-height:1.4;color:#e8c688}
 .pc-contact .pc-status[data-kind=error]{color:#ffd0c7}
@@ -127,7 +128,7 @@ LIVE_TEXT = {
 
 # Page text set in the body font: Chinese comes from the system font, not from the subsets.
 BODY_FONT_TEXT = re.compile(
-    r'<(p|button)\b[^>]*class="(?:pc-status|pc-retry|pc-again|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
+    r'<(p|button|a)\b[^>]*class="(?:pc-status|pc-retry|pc-again|pc-privacy|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
 
 
 def live_style(asset_files):
