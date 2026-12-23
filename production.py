@@ -51,6 +51,23 @@ html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Mi
 .pc-contact .pc-retry{margin-top:0}
 .role-preview-primary .pc-retry{display:flex;margin-top:0}
 .pc-retry:hover{background:var(--gold);color:var(--black)}
+/* Chinese headings that arrive at runtime (events, vacancies) can hold any character. The brand
+   font family carries only a subset of Chinese glyphs, so they take the Latin brand font and
+   one system font for all Chinese characters instead of a mix. */
+@font-face{font-family:"PC Faberge Latin";src:url("./FABERGE_FILE") format("opentype");font-display:swap}
+html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
+/* Events: Webflow fixes the desktop card at 44rem; CRM titles and summaries can be longer. */
+.me_block{height:auto;min-height:44rem}
+.me_title{flex:1 0 auto;height:auto}
+.me_heading,.me_subheading,.events_card-text{overflow-wrap:anywhere}
+.me_block.is-long .me_heading{font-size:3.3rem;letter-spacing:-.04em;line-height:1.05}
+@media(min-width:992px){.me_block.is-long .me_disc{position:static;margin-top:-8rem}}
+@media(min-width:992px) and (max-width:1279px){.me_disc{position:static;margin-top:-8rem}}
+@media(max-width:991px){.me_block{min-height:0}.events_list{grid-template-rows:auto;grid-auto-rows:auto}}
+/* A date range breaks only at its dash; the branch name stays whole. */
+:is(.me_head,.events_card-info)>*{word-break:keep-all}
+:is(.me_head,.events_card-info)>:last-child{flex:none;text-align:right}
+@media(max-width:991px){.me_head,.events_card-info{gap:1.5rem}}
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
@@ -108,6 +125,13 @@ LIVE_TEXT = {
 # Page text set in the body font: Chinese comes from the system font, not from the subsets.
 BODY_FONT_TEXT = re.compile(
     r'<(p|button)\b[^>]*class="(?:pc-status|pc-retry|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
+
+
+def live_style(asset_files):
+    faberge = [file for file in asset_files if file.endswith("_Faberge-Regular.otf")]
+    if len(faberge) != 1:
+        raise ValueError("Brand heading font not found in the snapshot")
+    return LIVE_STYLE.replace("FABERGE_FILE", faberge[0])
 
 
 def live_asset_name():

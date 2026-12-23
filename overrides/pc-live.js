@@ -9,6 +9,7 @@
   const CRM = new URL(API).origin;
   const t = config.t;
   const TIMEOUT = 20000;
+  const DAY = 24 * 60 * 60 * 1000;
 
   function node(tag, cls, text) {
     const element = document.createElement(tag);
@@ -92,7 +93,8 @@
   function eventItem(item) {
     const wrapper = node('div', 'me_list-item');
     wrapper.setAttribute('role', 'listitem');
-    const block = node('div', 'me_block');
+    const long = item.title.length > 40 || (item.summary || '').length > 120;
+    const block = node('div', long ? 'me_block is-long' : 'me_block');
     const head = node('div', 'me_head');
     const icon = node('div', 'me_head-icon');
     const union = node('img');
@@ -159,12 +161,12 @@
       return; // the CRM is unreachable: the empty state stays
     }
     if (!data || !Array.isArray(data.events)) return;
-    // Past items disappear a day after they end, in case the CRM still lists them.
-    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    // Same rule as the CRM, for answers from a cache: gone at the end time, or a day after the start.
+    const now = Date.now();
     const current = data.events.filter(item => {
       if (!item || typeof item.title !== 'string') return false;
-      const end = new Date(item.endsAt || item.startsAt).getTime();
-      return Number.isNaN(end) || end >= cutoff;
+      const end = item.endsAt ? Date.parse(item.endsAt) : Date.parse(item.startsAt) + DAY;
+      return Number.isNaN(end) || end >= now;
     });
     fill(lists.event, current.filter(item => item.kind === 'event'), eventItem, 'me_list');
     fill(lists.soon, current.filter(item => item.kind === 'soon'), soonItem, 'events_list');

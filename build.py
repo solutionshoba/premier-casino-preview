@@ -206,7 +206,7 @@ def preview_page(route, text, localize, roles, site_url, live=None):
         text = LINK.sub(lambda m: link_for_preview(m, clean=True), text)
         text = production.contact_dialog(text)
         text = production.neutral_careers(text)
-        text = text.replace("</head>", STYLE + production.LIVE_STYLE + "</head>", 1)
+        text = text.replace("</head>", STYLE + production.live_style(localize.assets.values()) + "</head>", 1)
     else:
         text = SCRIPT.sub(remove_live_script, text)
         text = LINK.sub(link_for_preview, text)
