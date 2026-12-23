@@ -2,7 +2,7 @@
 
 Unlike the preview, production pages are indexable, keep the live careers module from the
 Webflow site (production HR CRM), send the contact form to the CRM, fill the events and
-"Soon in …" lists from the CRM and use extensionless, root-absolute links (Vercel cleanUrls).
+"Soon in …" lists and the jackpots from the CRM and use extensionless, root-absolute links (Vercel cleanUrls).
 The test stand is the same build on the development CRM, kept out of search results.
 """
 
@@ -10,6 +10,7 @@ import hashlib
 import html
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 PRODUCTION_URL = "https://www.premiercasino.tz/"
@@ -21,9 +22,11 @@ CASINOS = {"/arusha": "arusha", "/dodoma": "dodoma", "/mbeya": "mbeya", "/mwanza
 # Hidden or query-driven pages: no canonical link and no sitemap entry. Lucky is hidden.
 UNLISTED = {"/career-role", "/lucky"}
 NOINDEX = {"/lucky"}
+PAGES = {"/privacy": "privacy.html"}  # pages that Webflow and the preview do not have
 LIVE_SCRIPT = Path(__file__).parent / "overrides" / "pc-live.js"
 CONTACT_DIALOG = Path(__file__).parent / "overrides" / "contact-dialog.html"
-ROUTES = re.compile(r'href="/((?:arusha|dodoma|mbeya|mwanza|careers|career-role|lucky)?)((?:[?#][^"]*)?)"')
+PRIVACY_NOTICE = Path(__file__).parent / "overrides" / "privacy.html"
+ROUTES = re.compile(r'href="/((?:arusha|dodoma|mbeya|mwanza|careers|career-role|lucky|privacy)?)((?:[?#][^"]*)?)"')
 LOCAL_ASSET = re.compile(r"""(?<=["'(\s,])\.{1,2}/assets/""")
 
 LIVE_STYLE = """<style>
@@ -59,6 +62,10 @@ html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Mi
    one system font for all Chinese characters instead of a mix. */
 @font-face{font-family:"PC Faberge Latin";src:url("./FABERGE_FILE") format("opentype");font-display:swap}
 html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
+/* Jackpots from the CRM: names in capitals as in the design, and room for long ones. */
+.jackpot_card .is-jackpot{min-width:0;text-transform:uppercase;overflow-wrap:anywhere}
+.jackpot_value{flex:none}
+@media(max-width:479px){.jackpot_value{flex-wrap:wrap}}
 /* Events: Webflow fixes the desktop card at 44rem; CRM titles and summaries can be longer. */
 .me_block{height:auto;min-height:44rem}
 .me_title{flex:1 0 auto;height:auto}
@@ -126,9 +133,11 @@ LIVE_TEXT = {
 }
 
 
-# Page text set in the body font: Chinese comes from the system font, not from the subsets.
+# Text outside the brand fonts (titles, body font) and the privacy notice: Chinese comes from
+# system fonts, not from the subsets.
 BODY_FONT_TEXT = re.compile(
-    r'<(p|button|a)\b[^>]*class="(?:pc-status|pc-retry|pc-again|pc-privacy|careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
+    r'<title>.*?</title>|<(p|button|a|main)\b[^>]*class="(?:pc-notice|footer_link|pc-status|pc-retry|pc-again|pc-privacy|'
+    r'careers-list-status|role-preview-summary)\b[^>]*>.*?</\1>', re.S)
 
 
 def live_style(asset_files):
@@ -212,6 +221,45 @@ def contact_dialog(text):
     text = CONTACT_LINK.sub(
         '<a href="#_contact" id="_contact-link" class="button-2 w-inline-block pc-contact-link" aria-haspopup="dialog">', text)
     return text.replace("</footer>", "</footer>" + dialog, 1)
+
+
+def privacy_page(shell):
+    """The privacy notice between the header and footer of the role page, without its careers module."""
+    text = re.sub(r"<script\b[^>]*>.*?</script\s*>", lambda m: "" if "const CRM =" in m[0] else m[0], shell, flags=re.S)
+    text, titles = re.subn(r"<title>[^<]*", "<title>Privacy Notice | Premier Casino", text)
+    text, mains = re.subn(r"<main\b.*</main>", lambda _: PRIVACY_NOTICE.read_text().strip(), text, flags=re.S)
+    if (titles, mains) != (1, 1):
+        raise ValueError("Role page changed")
+    return text
+
+
+def privacy_link(text):
+    """Link the privacy notice at the end of the footer's "Legal" list. Lucky has no footer."""
+    last = 'class="footer_link">Responsible Gaming</a></div>'
+    if text.count(last) != text.count("<footer"):
+        raise ValueError("Footer changed")
+    return text.replace(last, last + '<div class="footer_list-item"><a href="/privacy" class="footer_link">Privacy notice</a></div>')
+
+
+def notice_date():
+    """Date of the privacy notice, for the sitemap."""
+    updated = re.search(r"Last updated: (\d+ \w+ \d{4})", PRIVACY_NOTICE.read_text())[1]
+    return datetime.strptime(updated, "%d %B %Y").date().isoformat()
+
+
+def empty_jackpots(text):
+    """City pages: no built-in amounts. The block stays hidden until pc-live.js has rows from the CRM.
+
+    Its heading loses Webflow's fade-in, which starts only on a scroll and would leave the
+    heading invisible when the block appears in front of the visitor.
+    """
+    text, count = re.subn(
+        r'<section (class="section-jackpot">(?:<div class="[^"]*">)*<div )data-w-id="[^"]*"(?: style="opacity:0")? '
+        r'(class="jackpot_title">.*?<div class="jackpot_block">)<div class="jackpot_card">.*?(</div></div></section>)',
+        r"<section hidden \1\2\3", text, flags=re.S)
+    if count != 1:
+        raise ValueError("Jackpot block changed")
+    return text
 
 
 def add_event_lists(text, donor, city, donor_city):
@@ -312,13 +360,14 @@ def sitemap(routes, languages, site_url, lastmod):
     for route in routes:
         if route in UNLISTED:
             continue
+        changed = notice_date() if route == "/privacy" else lastmod
         alternates = "".join(
             f'<xhtml:link rel="alternate" hreflang="{settings["html"]}" href="{root}{page_path(route, settings["prefix"])}"/>'
             for settings in languages.values()
         ) + f'<xhtml:link rel="alternate" hreflang="x-default" href="{root}{page_path(route)}"/>'
         for settings in languages.values():
             entries.append(
-                f'<url><loc>{root}{page_path(route, settings["prefix"])}</loc><lastmod>{lastmod}</lastmod>{alternates}</url>'
+                f'<url><loc>{root}{page_path(route, settings["prefix"])}</loc><lastmod>{changed}</lastmod>{alternates}</url>'
             )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
