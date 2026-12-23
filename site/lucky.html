@@ -57,19 +57,49 @@ html.lenis {
 @media(max-width:767px){.section-sert .sert_block{flex-direction:row!important;touch-action:pan-x pan-y}}
 </style>
 <style>
+/* Contact dialog: a native <dialog> with the look of the Webflow popup (.pop). */
+.pc-dialog{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding-left:0;padding-right:0;border:0;background:transparent;color:inherit;overscroll-behavior:contain}
+.pc-dialog[open],.pc-dialog:not(.is-ready):target{display:flex}
+.pc-dialog::backdrop{background:transparent}
+.pc-dialog [hidden]{display:none!important}
+.pc-dialog h2{margin:0}
+.pc-dialog .close-icon{padding:0;border:0;background:none;color:inherit}
+.pc-dialog :is(button,a,.w-form-done):focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+html:has(.pc-dialog[open]){overflow:hidden}
+@media(prefers-reduced-motion:no-preference){.pc-dialog[open]{animation:pc-fade .3s}@keyframes pc-fade{from{opacity:0}}}
+.pc-contact .pc-fields{display:contents}
 .pc-contact .pc-hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
 .pc-contact button.form-button{background-color:transparent;font-family:inherit;cursor:pointer;text-align:left}
 .pc-contact button.form-button:hover:not(:disabled){background-color:var(--gold)}
 .pc-contact button.form-button:disabled{opacity:.5;cursor:default}
 .pc-contact .pc-message{position:relative;display:flex;flex-direction:column}
-.pc-contact .pc-captcha{margin:1rem 0 0}
-.pc-contact .pc-captcha:empty{margin:0}
-.pc-contact .pc-status{margin:1rem 0 0;font-size:.9rem;line-height:1.4;color:#e8c688}
-.pc-contact .pc-status:empty{display:none}
-.pc-contact .pc-status[data-kind=error],.pc-contact .pc-status[data-kind=captcha]{color:#ff9b8a}
-.pc-contact [aria-invalid=true]{border-color:#ff9b8a!important}
+/* The status stays rendered while empty, so that screen readers announce every change. */
+.pc-contact .pc-status{margin:0;font-size:.9rem;line-height:1.4;color:#e8c688}
+.pc-contact .pc-status[data-kind=error]{color:#ffd0c7}
+.pc-contact [aria-invalid=true]{border-color:#ffd0c7!important}
 /* The Chinese accent-font subset lacks some form words; Chinese placeholders use the body font. */
 html[lang=zh-Hans] .pc-contact .input::placeholder{font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;font-style:normal}
+.pc-retry{display:inline-flex;width:fit-content;margin-top:1.25em;padding:.75em 1em;border:1px solid var(--gold);background:transparent;color:var(--gold);font:inherit;cursor:pointer}
+.pc-contact .pc-retry{margin-top:0}
+.role-preview-primary .pc-retry{display:flex;margin-top:0}
+.pc-retry:hover{background:var(--gold);color:var(--black)}
+/* Chinese headings that arrive at runtime (events, vacancies) can hold any character. The brand
+   font family carries only a subset of Chinese glyphs, so they take the Latin brand font and
+   one system font for all Chinese characters instead of a mix. */
+@font-face{font-family:"PC Faberge Latin";src:url("/assets/dc24954e8071-696cecde186a173d711ed458_Faberge-Regular.otf") format("opentype");font-display:swap}
+html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_card-info>*,.role-preview-title,.role-preview-h2){font-family:"PC Faberge Latin","Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",serif}
+/* Events: Webflow fixes the desktop card at 44rem; CRM titles and summaries can be longer. */
+.me_block{height:auto;min-height:44rem}
+.me_title{flex:1 0 auto;height:auto}
+.me_heading,.me_subheading,.events_card-text{overflow-wrap:anywhere}
+.me_block.is-long .me_heading{font-size:3.3rem;letter-spacing:-.04em;line-height:1.05}
+@media(min-width:992px){.me_block.is-long .me_disc{position:static;margin-top:-8rem}}
+@media(min-width:992px) and (max-width:1279px){.me_disc{position:static;margin-top:-8rem}}
+@media(max-width:991px){.me_block{min-height:0}.events_list{grid-template-rows:auto;grid-auto-rows:auto}}
+/* A date range breaks only at its dash; the branch name stays whole. */
+:is(.me_head,.events_card-info)>*{word-break:keep-all}
+:is(.me_head,.events_card-info)>:last-child{flex:none;text-align:right}
+@media(max-width:991px){.me_head,.events_card-info{gap:1.5rem}}
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
@@ -348,4 +378,4 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
-<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "en", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "Loading the security check…", "unavailable": "Messages cannot be sent from the website right now. Please try again later.", "validation": "Please check the highlighted fields.", "captcha": "Please complete the security check.", "sending": "Sending…", "rateLimited": "Too many messages were sent. Please try again later.", "allLocations": "All Branches", "disclaimer": "18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.", "casinos": {"arusha": "Arusha", "dodoma": "Dodoma", "mbeya": "Mbeya", "mwanza": "Mwanza"}}}</script><script src="/assets/pc-live.2b39746d1b09.js" defer></script><a href="/zh/lucky" hreflang="zh-Hans" lang="zh-Hans" style="position:fixed;top:1rem;right:1rem;color:#e8c688;font:14px system-ui">中文</a><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
+<script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "en", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "Loading the security check…", "unavailable": "Messages cannot be sent from the website right now. Please try again later.", "validation": "Please check the highlighted fields.", "captcha": "Please complete the security check.", "sending": "Sending…", "failed": "Oops! Something went wrong while submitting the form.", "uncertain": "We could not confirm that your message arrived. Please press Send again. It will not be delivered twice.", "conflict": "An earlier version of your message has already arrived. Press Send again to send this version too.", "rateLimited": "Too many messages were sent. You can try again after {time}.", "allLocations": "All Branches", "disclaimer": "18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.", "casinos": {"arusha": "Arusha", "dodoma": "Dodoma", "mbeya": "Mbeya", "mwanza": "Mwanza"}}}</script><script src="/assets/pc-live.f3f80214375f.js" defer></script><a href="/zh/lucky" hreflang="zh-Hans" lang="zh-Hans" style="position:fixed;top:1rem;right:1rem;color:#e8c688;font:14px system-ui">中文</a><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
