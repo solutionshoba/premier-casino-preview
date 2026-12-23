@@ -8,14 +8,20 @@ public data (vacancies list and the careers embed file) when --proxy-vacancies i
 
 Switch the CRM answers while the bench runs (no restart):
     curl 'http://127.0.0.1:8732/__scenario?contact=201&events=sample&capability=1'
-    contact: 201 | 400 | 403 | 429 | 503 | 404     events: sample | empty | error
-    capability: 1 (contact form live) | 0 (not deployed yet)
+    contact: 201 | 400 | 400url | 403 | 409 | 429 | 503 | 404 | drop (connection lost) |
+             stall201 | stall500 (headers arrive, the body never does)
+    events: sample | long (longest texts the CRM accepts) | empty | error
+    vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
+    retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
+    live: 1 | 0 (pc-live.js fails to load)
 The captcha uses Cloudflare's public test key, which always passes.
 """
 
 import argparse
+import functools
 import json
 import threading
+import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -24,7 +30,9 @@ from urllib.parse import parse_qs, urlsplit
 
 TEST_SITE_KEY = "1x00000000000000000000AA"
 REAL_CRM = "https://premier-hr-crm.vercel.app"
-SCENARIO = {"contact": "201", "events": "sample", "capability": "1"}
+SCENARIO = {"contact": "201", "events": "sample", "capability": "1", "vacancies": "ok",
+            "retry": "600", "expose": "1", "live": "1"}
+STALL_SECONDS = 60
 RECEIVED = []
 
 
@@ -39,6 +47,11 @@ class Site(SimpleHTTPRequestHandler):
             return str(local.with_suffix(".html"))
         return str(local)
 
+    def do_GET(self):
+        if SCENARIO["live"] == "0" and "/pc-live." in self.path:
+            return self.send_error(404)
+        return super().do_GET()
+
     def send_error(self, code, message=None, explain=None):
         page = Path(self.directory) / "404.html"
         if code != 404 or not page.is_file():
@@ -49,6 +62,26 @@ class Site(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+@functools.lru_cache
+def real_crm(path):
+    """A public answer of the real CRM, asked for once per run."""
+    request = urllib.request.Request(REAL_CRM + path, headers={"Origin": "https://www.premiercasino.tz"})
+    with urllib.request.urlopen(request, timeout=20) as answer:
+        return answer.read()
+
+
+def long_events():
+    """The longest texts the CRM accepts (title 200, summary 1,000 characters), then a short event."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    words = "Premier Casino celebrates the season with live music and tournaments in every branch "
+    texts = [("Grand New Year celebration with live music, table tournaments and jackpot draws in all casinos"[:93],
+              (words * 2)[:111]), ((words * 3)[:200], (words * 13)[:1000]), ("W" * 200, "w" * 1000), ("Short", "Short text.")]
+    return [{"id": f"{kind}{i}", "kind": kind, "casino": "arusha", "title": title, "summary": summary,
+             "startsAt": (now + timedelta(days=2 + i)).isoformat(), "endsAt": (now + timedelta(days=9 + i)).isoformat(),
+             "imageUrl": f"/api/public/v1/events/{kind}{i}/image"}
+            for kind in ("event", "soon") for i, (title, summary) in enumerate(texts)]
 
 
 def sample_events(casino):
@@ -66,6 +99,10 @@ def sample_events(casino):
          "imageUrl": None},
         {"id": "e4", "kind": "soon", "casino": "mwanza", "title": "Old event", "summary": "Must not show.",
          "startsAt": (now - timedelta(days=5)).isoformat()},
+        {"id": "e5", "kind": "soon", "casino": "arusha", "title": "Ended a minute ago", "summary": "Must not show.",
+         "startsAt": (now - timedelta(hours=3)).isoformat(), "endsAt": (now - timedelta(minutes=1)).isoformat()},
+        {"id": "e6", "kind": "soon", "casino": "arusha", "title": "Started today", "summary": "No end time: shown for a day.",
+         "startsAt": (now - timedelta(hours=20)).isoformat()},
     ]
     if casino != "all":
         events = [e for e in events if e["casino"] in (casino, "all")]
@@ -83,6 +120,8 @@ class Crm(SimpleHTTPRequestHandler):
             self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            if SCENARIO["expose"] == "1":
+                self.send_header("Access-Control-Expose-Headers", "Retry-After")
 
     def reply(self, status, payload=None, content_type="application/json", extra=()):
         body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
@@ -94,6 +133,17 @@ class Crm(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def stall(self, status):
+        """Send the headers of an answer whose body never arrives."""
+        self.send_response(status)
+        self.cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", "100")
+        self.end_headers()
+        self.wfile.flush()
+        time.sleep(STALL_SECONDS)
+        self.close_connection = True
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -107,10 +157,13 @@ class Crm(SimpleHTTPRequestHandler):
             SCENARIO.update({k: v for k, v in query.items() if k in SCENARIO})
             return self.reply(200, {"scenario": SCENARIO, "received": RECEIVED[-5:]})
         if url.path == "/api/public/v1/vacancies":
+            if SCENARIO["vacancies"] == "stall":
+                return self.stall(200)
+            if SCENARIO["vacancies"] == "error":
+                return self.reply(503, {"code": "unavailable"})
             data = {"contractVersion": "v1", "vacancies": [], "capabilities": {}}
             if self.proxy:
-                request = urllib.request.Request(REAL_CRM + url.path, headers={"Origin": "https://www.premiercasino.tz"})
-                data = json.load(urllib.request.urlopen(request, timeout=20))
+                data = json.loads(real_crm(url.path))
             data["captcha"] = {"provider": "turnstile", "siteKey": TEST_SITE_KEY}
             data.setdefault("capabilities", {})
             if SCENARIO["capability"] == "1":
@@ -119,12 +172,12 @@ class Crm(SimpleHTTPRequestHandler):
                 data["capabilities"].pop("contactForm", None)
             return self.reply(200, data)
         if url.path.startswith("/embed/") and self.proxy:
-            body = urllib.request.urlopen(REAL_CRM + url.path, timeout=20).read()
-            return self.reply(200, body, "text/javascript")
+            return self.reply(200, real_crm(url.path), "text/javascript")
         if url.path == "/api/public/v1/events":
             if SCENARIO["events"] == "error":
                 return self.reply(503, {"ok": False, "error": {"code": "unavailable"}})
-            events = [] if SCENARIO["events"] == "empty" else sample_events(query.get("casino", "all"))
+            events = {"empty": list, "long": long_events}.get(
+                SCENARIO["events"], lambda: sample_events(query.get("casino", "all")))()
             return self.reply(200, {"events": events})
         if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and self.image:
             return self.reply(200, self.image.read_bytes(), "image/webp")
@@ -137,15 +190,23 @@ class Crm(SimpleHTTPRequestHandler):
         if url.path != "/api/public/v1/contact" or SCENARIO["contact"] == "404":
             return self.reply(404, b"Not found", "text/plain")
         RECEIVED.append({k: (v if k != "captchaToken" else bool(v)) for k, v in body.items()})
+        if SCENARIO["contact"] == "drop":
+            self.close_connection = True
+            return None
+        if SCENARIO["contact"].startswith("stall"):
+            return self.stall(int(SCENARIO["contact"][5:]))
+        if SCENARIO["contact"] == "400url":
+            return self.reply(400, {"ok": False, "error": {"code": "validation", "fields": {"pageUrl": ["too long"]}}})
         status = int(SCENARIO["contact"])
         payloads = {
             201: {"ok": True, "id": "c-test"},
-            400: {"ok": False, "error": {"code": "validation", "fields": {"email": "invalid"}, "requestId": "r1"}},
+            400: {"ok": False, "error": {"code": "validation", "fields": {"email": ["invalid"]}, "requestId": "r1"}},
             403: {"ok": False, "error": {"code": "captcha", "requestId": "r1"}},
+            409: {"ok": False, "error": {"code": "conflict", "requestId": "r1"}},
             429: {"ok": False, "error": {"code": "rate_limited", "requestId": "r1"}},
             503: {"ok": False, "error": {"code": "unavailable", "requestId": "r1"}},
         }
-        extra = (("Retry-After", "600"),) if status == 429 else ()
+        extra = (("Retry-After", SCENARIO["retry"]),) if status == 429 else ()
         return self.reply(status, payloads[status], extra=extra)
 
 
