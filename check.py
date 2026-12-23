@@ -2,21 +2,38 @@
 
     python3 check.py [docs]                 # GitHub Pages preview (default)
     python3 check.py site --production      # live site for www.premiercasino.tz
+    python3 check.py stand --test-stand     # live site for a test address (development CRM)
+
+The expectations for the live site are written out here on purpose, not imported from the
+builder, so that a mistake there does not pass unnoticed. test_check.py breaks a good build
+in every way listed here and makes sure that the check fails.
 """
 
 import base64
 import hashlib
+import json
 import re
 import sys
+import xml.etree.ElementTree as ElementTree
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
-PRODUCTION_URL = "https://www.premiercasino.tz/"
-# Production pages that stay out of search results (hidden Lucky page, error page).
-NOINDEX_PAGES = {"lucky.html", "404.html"}
-UNLISTED_PAGES = {"lucky.html", "career-role.html", "404.html"}
+PRODUCTION_URL = "https://www.premiercasino.tz"
+CRM_URLS = {"production": "https://premier-hr-crm.vercel.app", "stand": "https://premier-hr-crm-dev.vercel.app"}
+PRODUCTION_HOSTS = ["www.premiercasino.tz", "premiercasino.tz", "staging.premiercasino.tz"]
+ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-role", "/lucky")
+LANGUAGES = {"en": "", "zh-Hans": "/zh"}
+UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
+HIDDEN = {"/lucky"}  # asks search engines not to index it
+CASINOS = {"/arusha", "/dodoma", "/mbeya", "/mwanza"}
+EVENT_LISTS = {"/": 1, "/arusha": 2, "/dodoma": 2, "/mwanza": 2}  # "Events <city>" and "Soon in …"
+SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+XHTML = "{http://www.w3.org/1999/xhtml}"
+# Texts of the preview and of the archived vacancies; people must not meet them on the live site.
+NOT_LIVE = re.compile(r"\bpreview\b|\barchived?\b|预览|存档|official careers page|示例职位", re.I)
 WEBFLOW_FILES = re.compile(r"https?://(?:cdn\.prod\.website-files\.com|s3\.amazonaws\.com/webflow-prod-assets|[\w-]+\.webflow\.io)/")
 
 
@@ -24,22 +41,34 @@ class Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.references = []
-        self.violations = []
         self.noindex = False
-        self.canonical = None
-        self.hreflang = set()
+        self.lang = None
+        self.canonical = []
+        self.hreflang = []
         self.forms = []
+        self.elements = []  # (tag, attributes) of everything the live checks look at
+        self.shown = []  # texts for people: page text, titles, labels, descriptions
+        self._silent = 0
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
+        if tag in ("script", "style"):
+            self._silent += 1
+        if tag == "html":
+            self.lang = attrs.get("lang")
         if tag == "form":
-            self.forms.append(attrs.get("class") or attrs.get("id") or "")
+            self.forms.append(attrs)
         if tag == "link" and attrs.get("rel") == "canonical":
-            self.canonical = attrs.get("href")
+            self.canonical.append(attrs.get("href"))
         if tag == "link" and attrs.get("rel") == "alternate" and attrs.get("hreflang"):
-            self.hreflang.add(attrs["hreflang"])
-        if tag == "meta" and attrs.get("name") == "robots":
-            self.noindex |= "noindex" in attrs.get("content", "")
+            self.hreflang.append((attrs["hreflang"], attrs.get("href")))
+        if tag == "meta":
+            if attrs.get("name") == "robots":
+                self.noindex |= "noindex" in attrs.get("content", "")
+            elif attrs.get("name") != "viewport":
+                self.shown.append(attrs.get("content") or "")
+        self.elements.append((tag, attrs))
+        self.shown.extend(attrs[name] for name in ("alt", "title", "aria-label", "placeholder") if attrs.get(name))
         for name in ("src", "href", "poster"):
             if attrs.get(name):
                 secured = (tag, name) in {("script", "src"), ("link", "href")}
@@ -52,6 +81,137 @@ class Page(HTMLParser):
                 if entry.strip()
             )
 
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._silent -= 1
+
+    def handle_data(self, data):
+        if not self._silent and data.strip():
+            self.shown.append(data)
+
+    def with_class(self, name):
+        return [attrs for _, attrs in self.elements if name in (attrs.get("class") or "").split()]
+
+
+def address(route, prefix):
+    return (prefix or "/") if route == "/" else prefix + route
+
+
+def page_file(route, prefix):
+    return (prefix + ("/index" if route == "/" else route) + ".html").lstrip("/")
+
+
+def alternates(route, site):
+    links = {(lang, site + address(route, prefix)) for lang, prefix in LANGUAGES.items()}
+    return links | {("x-default", site + address(route, ""))}
+
+
+def check_live_page(root, route, lang, text, page, mode, site):
+    """What visitors and search engines need on one page of the live site."""
+    crm, prefix = CRM_URLS[mode], LANGUAGES[lang]
+    if page.lang != lang:
+        yield f"page language is {page.lang!r}"
+    hidden = mode == "stand" or route in HIDDEN
+    if page.noindex != hidden:
+        yield "noindex missing" if hidden else "page asks not to be indexed"
+    canonical = [] if mode == "stand" or route in UNLISTED else [site + address(route, prefix)]
+    if page.canonical != canonical:
+        yield f"canonical link is {page.canonical}, expected {canonical}"
+    if len(page.hreflang) != 3 or set(page.hreflang) != alternates(route, site):
+        yield f"hreflang links are {sorted(page.hreflang)}"
+    for shown in page.shown:
+        if found := NOT_LIVE.search(shown):
+            yield f"preview or archive text {found[0]!r} in {' '.join(shown.split())[:60]!r}"
+    if "preview-roles" in text or "pc-preview" in text:
+        yield "preview script or banner present"
+    if others := {host for host in CRM_HOST.findall(text) if "https://" + host != crm}:
+        yield f"wrong CRM: {sorted(others)}"
+    if re.search(r"\blocalhost\b|\b127\.0\.0\.1\b", text):
+        yield "local address present"
+
+    # contact link, dialog, form and the script behind them
+    expected = 0 if route == "/lucky" else 1
+    dialogs = [attrs for tag, attrs in page.elements if tag == "dialog" and attrs.get("id") == "_contact"]
+    links = [attrs for attrs in page.with_class("pc-contact-link") if attrs.get("href") == "#_contact"]
+    footers = page.with_class("footer_cta")
+    if not len(links) == len(dialogs) == len(footers) == expected:
+        yield f"{len(footers)} contact footers, {len(links)} contact links and {len(dialogs)} dialogs"
+    if [form.get("class") for form in page.forms] != ["form-block pc-contact"] * expected:
+        yield f"unexpected or missing form: {page.forms}"
+    if any(form.get("method") != "post" for form in page.forms):
+        yield "contact form can put a message into the address bar"
+    if any("disabled" not in attrs for attrs in page.with_class("pc-fields")) or len(page.with_class("pc-fields")) != expected:
+        yield "contact fields are usable before the script runs"
+    config = re.findall(r'<script type="application/json" id="pc-live">(.*?)</script>', text, re.S)
+    try:
+        [config] = map(json.loads, config)
+    except ValueError:
+        yield "live configuration missing or unreadable"
+    else:
+        wanted = {"api": crm + "/api/public/v1", "lang": lang, "casino": route[1:] if route in CASINOS else None}
+        if {key: config.get(key) for key in wanted} != wanted:
+            yield f"live configuration is wrong: {({key: config.get(key) for key in wanted})}"
+        if not all(isinstance(value, str) and value for key, value in (config.get("t") or {"": ""}).items() if key != "casinos"):
+            yield "live configuration has empty texts"
+    scripts = re.findall(r'<script src="/assets/pc-live\.([0-9a-f]{12})\.js" defer></script>', text)
+    file = root / "assets" / f"pc-live.{scripts[0]}.js" if scripts else None
+    if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
+        yield "live script missing or different from its name"
+    if len(page.with_class("w-dyn-list")) != EVENT_LISTS.get(route, 0):
+        yield f"{len(page.with_class('w-dyn-list'))} event lists"
+
+    # careers module, and no vacancies before it has asked the CRM
+    if route in ("/careers", "/career-role"):
+        if text.count(f'const CRM = "{crm}";') != 1:
+            yield "careers module missing or on another CRM"
+        hosts = re.search(r"const allowedHosts = new Set\((\[.*?\])\);", text)
+        hosts = re.findall(r'"([^"]*)"', hosts[1]) if hosts else []
+        if mode == "production" and hosts != PRODUCTION_HOSTS:
+            yield f"careers module runs on {hosts}"
+        if mode == "stand" and (not hosts or set(hosts) & set(PRODUCTION_HOSTS[:2])):
+            yield f"test careers module runs on {hosts}"
+        cards = page.with_class("careers-role-card")
+        if any("hidden" not in card or card.get("href") for card in cards) or len(cards) != (route == "/careers"):
+            yield "archived vacancy cards present"
+        if page.with_class("role-preview-list") or page.with_class("role-preview-category"):
+            yield "archived vacancy description present"
+
+
+def check_live_files(root, mode, site):
+    """The page inventory, sitemap.xml and robots.txt."""
+    expected = {"404.html"} | {page_file(route, prefix) for route in ROUTES for prefix in LANGUAGES.values()}
+    found = {str(file.relative_to(root)) for file in root.rglob("*.html")}
+    yield from (f"{name}: page missing" for name in expected - found)
+    yield from (f"{name}: unexpected page" for name in found - expected)
+    if len(list((root / "assets").glob("pc-live.*.js"))) != 1:
+        yield "assets: expected exactly one live script"
+    robots, sitemap = root / "robots.txt", root / "sitemap.xml"
+    lines = ["User-agent: *", "Allow: /"] + ([f"Sitemap: {site}/sitemap.xml"] if mode == "production" else [])
+    if not robots.is_file() or [line.strip() for line in robots.read_text().splitlines() if line.strip()] != lines:
+        yield f"robots.txt: expected {lines}"
+    if mode == "stand":
+        if sitemap.exists():
+            yield "sitemap.xml: the test stand must not have one"
+        return
+    try:
+        entries = ElementTree.parse(sitemap).getroot().findall(SITEMAP + "url")
+    except (OSError, ElementTree.ParseError) as error:
+        yield f"sitemap.xml: {error}"
+        return
+    wanted = {site + address(route, prefix): alternates(route, site)
+              for route in ROUTES if route not in UNLISTED for prefix in LANGUAGES.values()}
+    if sorted(entry.findtext(SITEMAP + "loc", "") for entry in entries) != sorted(wanted):
+        yield "sitemap.xml: the list of addresses is wrong"
+    for entry in entries:
+        loc = entry.findtext(SITEMAP + "loc", "")
+        links = {(link.get("hreflang"), link.get("href")) for link in entry.findall(XHTML + "link")}
+        if loc in wanted and links != wanted[loc]:
+            yield f"sitemap.xml: wrong language links for {loc}"
+        try:
+            date.fromisoformat(entry.findtext(SITEMAP + "lastmod", ""))
+        except ValueError:
+            yield f"sitemap.xml: bad date for {loc}"
+
 
 def resolve_route(root, path):
     """Production file for a root-absolute, extensionless address (Vercel cleanUrls)."""
@@ -63,8 +223,17 @@ def resolve_route(root, path):
     return local / "index.html"
 
 
-def check(root, production=False):
+def find_errors(root, mode="preview"):
+    """All problems of a build. Modes: preview, production, stand."""
     errors = []
+    production = mode != "preview"
+    routes = {page_file(route, prefix): (route, lang) for route in ROUTES for lang, prefix in LANGUAGES.items()}
+    site = PRODUCTION_URL
+    if mode == "stand":  # the stand names its own address; every page must agree on it
+        home = re.search(r'hreflang="x-default" href="(https://[^"/]+)/"', (root / "index.html").read_text())
+        site = home[1] if home else "https://unknown"
+        if site == PRODUCTION_URL:
+            errors.append("index.html: the test stand uses the production address")
 
     def verify(file, url, integrity=None):
         parsed = urlsplit(url)
@@ -99,18 +268,12 @@ def check(root, production=False):
         text = file.read_text()
         page = Page()
         page.feed(text)
-        errors.extend(f"{file.name}: {message}" for message in page.violations)
-        name = file.name
+        name = str(file.relative_to(root))
         if production:
-            errors.extend(f"{name}: unexpected form {form!r}" for form in page.forms if form != "form-block pc-contact")
-            if page.noindex != (name in NOINDEX_PAGES):
-                errors.append(f"{name}: {'noindex missing' if name in NOINDEX_PAGES else 'page asks not to be indexed'}")
-            if name not in UNLISTED_PAGES and not (page.canonical or "").startswith(PRODUCTION_URL):
-                errors.append(f"{name}: canonical link missing or not on {PRODUCTION_URL}")
-            if name != "404.html" and not {"en", "zh-Hans", "x-default"} <= page.hreflang:
-                errors.append(f"{name}: hreflang links missing")
-            if re.search(r"<title>[^<]*preview", text, re.I):
-                errors.append(f"{name}: preview title")
+            if name in routes:
+                errors.extend(f"{name}: {error}" for error in check_live_page(root, *routes[name], text, page, mode, site))
+            elif not page.noindex:
+                errors.append(f"{name}: noindex missing")
         else:
             if page.forms:
                 errors.append(f"{name}: A live form appears in the preview")
@@ -120,7 +283,7 @@ def check(root, production=False):
                 errors.append(f"{name}: live CRM, CAPTCHA or third-party service detected")
         if WEBFLOW_FILES.search(text):
             errors.append(f"{file.name}: file still loaded from the Webflow CDN")
-        if "pc-preview" in text:
+        if not production and "pc-preview" in text:
             errors.append(f"{file.name}: preview banner present")
         for url, integrity in page.references:
             verify(file, url, integrity)
@@ -135,23 +298,17 @@ def check(root, production=False):
             verify(file, url)
 
     if production:
-        for required in ("index.html", "404.html", "robots.txt", "sitemap.xml"):
-            if not (root / required).is_file():
-                errors.append(f"Missing {required}")
-        if (root / "robots.txt").is_file() and f"Sitemap: {PRODUCTION_URL}sitemap.xml" not in (root / "robots.txt").read_text():
-            errors.append("robots.txt does not name the sitemap")
-        if (root / "sitemap.xml").is_file():
-            for loc in re.findall(r"<loc>([^<]+)</loc>", (root / "sitemap.xml").read_text()):
-                if not loc.startswith(PRODUCTION_URL) or not resolve_route(root, "/" + loc.removeprefix(PRODUCTION_URL)).is_file():
-                    errors.append(f"sitemap.xml: no page for {loc}")
+        errors.extend(check_live_files(root, mode, site))
     elif not (root / ".nojekyll").is_file() or not (root / "index.html").is_file():
         errors.append("Missing GitHub Pages entry point")
-    if errors:
-        raise SystemExit("\n".join(sorted(set(errors))))
-    print(f"Checked {len(pages)} pages and {len(list((root / 'assets').iterdir()))} local assets.")
+    return sorted(set(errors))
 
 
 if __name__ == "__main__":
-    arguments = [a for a in sys.argv[1:] if a != "--production"]
-    root = Path(arguments[0]) if arguments else Path(__file__).parent / "docs"
-    check(root.resolve(), production="--production" in sys.argv)
+    flags = {"--production": "production", "--test-stand": "stand"}
+    arguments = [a for a in sys.argv[1:] if a not in flags]
+    mode = next((flags[a] for a in sys.argv[1:] if a in flags), "preview")
+    root = (Path(arguments[0]) if arguments else Path(__file__).parent / "docs").resolve()
+    if problems := find_errors(root, mode):
+        raise SystemExit("\n".join(problems))
+    print(f"Checked {len(list(root.rglob('*.html')))} pages and {len(list((root / 'assets').iterdir()))} local assets.")

@@ -1,0 +1,138 @@
+"""Break a good production build in one way at a time; check.py must notice each of them.
+
+    python3 -m unittest test_check.py
+
+Uses the committed site/. The test-stand cases need the Webflow snapshot (SNAPSHOT variable or
+the usual place next to this repository) and are skipped without it.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from check import find_errors
+
+HERE = Path(__file__).parent
+SNAPSHOT = Path(os.environ.get("SNAPSHOT", HERE.parent / "2026-12-03" / "production-webflow"))
+WWW = "https://www.premiercasino.tz"
+
+# name: (file, pattern, replacement, part of the expected error). Every pattern must match.
+BROKEN_PRODUCTION = {
+    # search engines
+    "sitemap without addresses": ("sitemap.xml", r"<url>.*</url>", "", "list of addresses is wrong"),
+    "sitemap misses a page": ("sitemap.xml", r"<url><loc>[^<]*/zh/mbeya</loc>.*?</url>", "", "list of addresses is wrong"),
+    "sitemap repeats a page": ("sitemap.xml", r"(<url><loc>[^<]*/mbeya</loc>.*?</url>)", r"\1\1", "list of addresses is wrong"),
+    "sitemap lists Lucky": ("sitemap.xml", r"tz/arusha</loc>", "tz/lucky</loc>", "list of addresses is wrong"),
+    "sitemap is not XML": ("sitemap.xml", r"</urlset>", "", "sitemap.xml: "),
+    "sitemap language link": ("sitemap.xml", r'hreflang="zh-Hans" href="[^"]*/zh/dodoma"', f'hreflang="zh-Hans" href="{WWW}/dodoma"', "wrong language links"),
+    "sitemap date": ("sitemap.xml", r"<lastmod>[^<]*", "<lastmod>soon", "bad date"),
+    "robots blocks the site": ("robots.txt", r"Allow: /", "Disallow: /", "robots.txt"),
+    "robots without sitemap": ("robots.txt", r"Sitemap:.*", "", "robots.txt"),
+    "canonical of another page": ("arusha.html", r'(rel="canonical" href="[^"]*)/arusha"', r'\1/dodoma"', "arusha.html: canonical"),
+    "canonical without www": ("zh/index.html", r'rel="canonical" href="https://www\.', 'rel="canonical" href="https://', "zh/index.html: canonical"),
+    "canonical missing": ("careers.html", r'<link rel="canonical"[^>]*>', "", "careers.html: canonical"),
+    "canonical on the role page": ("career-role.html", r"</head>", f'<link rel="canonical" href="{WWW}/career-role"></head>', "career-role.html: canonical"),
+    "hreflang to the wrong page": ("mwanza.html", r'(hreflang="zh-Hans" href="[^"]*)/zh/mwanza"', r'\1/zh/mbeya"', "mwanza.html: hreflang"),
+    "hreflang missing": ("zh/dodoma.html", r'<link rel="alternate" hreflang="x-default"[^>]*>', "", "zh/dodoma.html: hreflang"),
+    "page language": ("zh/careers.html", r'lang="zh-Hans"', 'lang="en"', "page language"),
+    "noindex on a live page": ("index.html", r"</head>", '<meta name="robots" content="noindex"></head>', "asks not to be indexed"),
+    "Lucky can be indexed": ("lucky.html", r'<meta name="robots" content="noindex">', "", "lucky.html: noindex missing"),
+    # contact form and scripts
+    "contact form missing": ("arusha.html", r'<form class="form-block pc-contact".*?</form>', "", "arusha.html: unexpected or missing form"),
+    "Webflow form is back": ("mbeya.html", r"</footer>", '</footer><form id="wf-form-Contact-Form" method="get"></form>', "unexpected or missing form"),
+    "form sends with GET": ("arusha.html", r'method="post"', 'method="get"', "address bar"),
+    "form without a method": ("arusha.html", r' method="post"', "", "address bar"),
+    "fields usable without the script": ("dodoma.html", r'class="pc-fields" disabled', 'class="pc-fields"', "usable before the script"),
+    "dialog missing on careers": ("careers.html", r"<dialog.*?</dialog>", "", "0 dialogs"),
+    "contact link does nothing": ("zh/career-role.html", r'href="#_contact"', 'href="#"', "0 contact links"),
+    "live script not loaded": ("index.html", r'<script src="/assets/pc-live\.[^>]*></script>', "", "live script missing"),
+    "live configuration missing": ("index.html", r'<script type="application/json" id="pc-live">.*?</script>', "", "live configuration missing"),
+    "configuration of another casino": ("arusha.html", r'"casino": "arusha"', '"casino": "dodoma"', "live configuration is wrong"),
+    "configuration in another language": ("zh/index.html", r'"lang": "zh-Hans"', '"lang": "en"', "live configuration is wrong"),
+    "contact form on the development CRM": ("mwanza.html", r"premier-hr-crm\.vercel", "premier-hr-crm-dev.vercel", "wrong CRM"),
+    "local test address": ("index.html", r"https://premier-hr-crm\.vercel\.app", "http://127.0.0.1:8732", "local address"),
+    "event list missing": ("dodoma.html", r"events_list-wrapper w-dyn-list", "", "event lists"),
+    # careers
+    "careers module missing": ("careers.html", r"const CRM = ", "const X = ", "careers module missing"),
+    "careers on another host list": ("careers.html", r'\["www\.premiercasino\.tz", ', "[", "careers module runs on"),
+    "archived vacancy card": ("careers.html", r'<a hidden class="careers-role-card', '<a href="/career-role?role=dealer" class="careers-role-card', "archived vacancy cards"),
+    "archived vacancy text": ("career-role.html", r'<p class="role-preview-summary">', '<ul class="role-preview-list"></ul><p>', "archived vacancy description"),
+    # preview leftovers
+    "preview notice": ("index.html", r"<main", "<p>This preview does not send messages.</p><main", "preview or archive text"),
+    "Chinese preview notice": ("zh/index.html", r"<main", "<p>此预览版不会发送消息。</p><main", "preview or archive text"),
+    "preview title": ("arusha.html", r"<title>", "<title>Preview: ", "preview or archive text"),
+    "preview description": ("arusha.html", r'<meta content="', '<meta content="Website preview. ', "preview or archive text"),
+    "link with .html": ("index.html", r'href="/arusha"', 'href="/arusha.html"', "page link with .html"),
+    "relative link": ("index.html", r'href="/arusha"', 'href="./arusha"', "relative link"),
+}
+BROKEN_STAND = {
+    "stand can be indexed": ("arusha.html", r'<meta name="robots" content="noindex">', "", "arusha.html: noindex missing"),
+    "stand on the production CRM": ("careers.html", r"premier-hr-crm-dev", "premier-hr-crm", "wrong CRM"),
+    "stand careers on the live host": ("careers.html", r'new Set\(\["[^"]*"', 'new Set(["www.premiercasino.tz"', "test careers module runs on"),
+    "stand names the live site": ("arusha.html", r'rel="alternate" hreflang="en" href="https://[^/]*', f'rel="alternate" hreflang="en" href="{WWW}', "hreflang"),
+}
+
+
+class Broken(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = Path(folder.name).resolve()
+
+    def assert_noticed(self, root, mode, cases):
+        self.assertEqual(find_errors(root, mode), [], "the unbroken build must pass")
+        for name, (file, pattern, replacement, expected) in cases.items():
+            with self.subTest(name):
+                good = (root / file).read_text()
+                bad, count = re.subn(pattern, replacement, good, count=1, flags=re.S)
+                self.assertTrue(count and bad != good, "the case does not change the page")
+                (root / file).write_text(bad)
+                try:
+                    errors = find_errors(root, mode)
+                finally:
+                    (root / file).write_text(good)
+                self.assertTrue(any(expected in error for error in errors), f"not noticed; errors: {errors[:5]}")
+
+    def test_production(self):
+        root = self.folder / "site"
+        shutil.copytree(HERE / "site", root)
+        self.assert_noticed(root, "production", BROKEN_PRODUCTION)
+
+        for name in ("zh/mbeya.html", "404.html"):
+            with self.subTest(f"{name} missing"):
+                (root / name).rename(root / "kept")
+                self.assertIn(f"{name}: page missing", find_errors(root, "production"))
+                (root / "kept").rename(root / name)
+        with self.subTest("extra page"):
+            shutil.copyfile(root / "lucky.html", root / "style-guide.html")
+            self.assertIn("style-guide.html: unexpected page", find_errors(root, "production"))
+            (root / "style-guide.html").unlink()
+        with self.subTest("live script changed or left over"):
+            [script] = (root / "assets").glob("pc-live.*.js")
+            good = script.read_text()
+            script.write_text(good + "\n")
+            self.assertTrue(any("different from its name" in e for e in find_errors(root, "production")))
+            script.write_text(good)
+            (root / "assets" / "pc-live.0.js").touch()
+            self.assertIn("assets: expected exactly one live script", find_errors(root, "production"))
+
+    @unittest.skipUnless(SNAPSHOT.is_dir(), "needs the Webflow snapshot")
+    def test_stand(self):
+        root = self.folder / "stand"
+        subprocess.run([sys.executable, HERE / "build.py", SNAPSHOT, "--test-stand", "--careers-host",
+                        "stand.example.vercel.app", "--output", root], check=True, capture_output=True)
+        self.assert_noticed(root, "stand", BROKEN_STAND)
+        self.assertTrue(find_errors(root, "production"), "a stand build must never pass as the live site")
+        with self.subTest("sitemap on the stand"):
+            shutil.copyfile(HERE / "site" / "sitemap.xml", root / "sitemap.xml")
+            self.assertTrue(any("must not have one" in e for e in find_errors(root, "stand")))
+
+
+if __name__ == "__main__":
+    unittest.main()
