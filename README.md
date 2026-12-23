@@ -44,15 +44,16 @@ The CRM only accepts requests from `https://www.premiercasino.tz` (other origins
 ```sh
 python3 build.py /path/to/production-webflow --production
 python3 check.py site --production
+python3 -m unittest test_check.py   # breaks a good build in every checked way
 ```
 
 Compared with the preview, production pages:
 
 - can be indexed: canonical links, `hreflang` for English and Chinese, `sitemap.xml` and `robots.txt`. The hidden Lucky page has `noindex` and, like `/career-role`, no sitemap entry;
 - use extensionless, root-absolute addresses as on Webflow (`/arusha`, `/zh/arusha`). `vercel.json` serves `site/` with `cleanUrls`, no trailing slash, redirects for the old Webflow collection paths (`/events/*`, `/vacancies/*`) and basic security headers;
-- keep the Webflow careers module unchanged: the vacancy list and role pages load from the production HR CRM (`--crm-url`). It runs only on the hostnames in `production.CAREERS_HOSTS` plus `--careers-host`; the CRM must allow the same origins. Chinese pages show its texts in Chinese and keep role links under `/zh`; vacancies and the application form come from the CRM in English, as on Webflow;
-- send the contact form to `POST /api/public/v1/contact` with Turnstile and a hidden `website` field. The site key comes from `GET /vacancies` (`captcha.siteKey`). Until that response reports `capabilities.contactForm: true`, the form says that messages cannot be sent right now;
-- fill the "Events <city>" and "Soon in …" lists from `GET /api/public/v1/events`. When the CRM has no current items or cannot be reached, the lists keep the Webflow "No items found." state.
+- keep the Webflow careers module: the vacancy list and role pages load from the production HR CRM. The build changes three things in it: the time limit covers the whole answer, "Try again" is visible, and the static fallback text goes once the module runs. It runs only on the hostnames in `production.CAREERS_HOSTS` plus `--careers-host`; the CRM must allow the same origins. The archived vacancies of the snapshot are not published: without the module the pages say that there is nothing to show. Chinese pages show the module's texts in Chinese and keep role links under `/zh`; vacancies and the application form come from the CRM in English, as on Webflow;
+- open the contact form from the footer of every page (Webflow left it out of the careers pages) in a native dialog, `overrides/contact-dialog.html`. The form posts to `POST /api/public/v1/contact` with Turnstile and a hidden `website` field. The site key comes from `GET /vacancies` (`captcha.siteKey`). Until that answer reports `capabilities.contactForm: true`, the form says that messages cannot be sent right now. Every message gets one `submissionId`, reused when the visitor sends it again, so the CRM stores it once. After a 429 the form waits for `Retry-After`;
+- fill the "Events <city>" and "Soon in …" lists from `GET /api/public/v1/events`. An item leaves the page at its end time, or a day after its start when it has none, as in the CRM. When there are no current items or the CRM cannot be reached, the lists keep the Webflow "No items found." state.
 
 The browser code lives in `overrides/pc-live.js`. Texts that only production uses are in `i18n/zh-Hans.production.json` (not proofread yet).
 
@@ -62,6 +63,17 @@ To try the production build locally, `dev/local.py` serves it with clean URLs ne
 python3 build.py /path/to/production-webflow --production --output /tmp/pc-site --crm-url http://127.0.0.1:8732 --careers-host 127.0.0.1
 python3 dev/local.py /tmp/pc-site
 ```
+
+### Test stand
+
+`--test-stand` builds the same site for a test address: it uses the development CRM `https://premier-hr-crm-dev.vercel.app` for careers, contact and events, every page has `noindex`, and there is no sitemap. The careers module runs only on the hostnames given with `--careers-host`. The careers embed file and its hash are the same on both CRMs.
+
+```sh
+python3 build.py /path/to/production-webflow --test-stand --careers-host NAME.vercel.app
+python3 check.py stand --test-stand
+```
+
+The output goes to `stand/`, which Git ignores. Vercel serves `site/`, so a stand deployed from Git needs its own branch with `--output site`. Never merge that branch: `check.py site --production` fails on a stand build. The development CRM must allow the stand's exact origin in `CRM_PUBLIC_ALLOWED_ORIGINS`, and its Turnstile widget must allow the hostname. Use the stable branch address of the Vercel project, not the address of a single deployment.
 
 ## Hosting
 
