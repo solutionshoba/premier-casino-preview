@@ -308,10 +308,10 @@ def build(snapshot, output, base_path, site_url, live=None):
     covered = set((OVERRIDES / "fonts" / "characters.txt").read_text().strip())
     localize = AssetLocalizer(snapshot, output)
     roles = archived_roles((snapshot / "pages" / "careers.html").read_text())
-    english = {
-        route: preview_page(route, (snapshot / "pages" / filename).read_text(), localize, roles, site_url, live)
-        for route, filename in PAGES.items()
-    }
+    source = {route: (snapshot / "pages" / filename).read_text() for route, filename in PAGES.items()}
+    if live:
+        source["/mbeya"] = production.add_event_lists(source["/mbeya"], source["/arusha"], "Mbeya", "Arusha")
+    english = {route: preview_page(route, text, localize, roles, site_url, live) for route, text in source.items()}
     if live:
         for old in (output / "assets").glob("pc-live.*.js"):
             old.unlink()

@@ -212,6 +212,22 @@ def contact_dialog(text):
     return text.replace("</footer>", "</footer>" + dialog, 1)
 
 
+def add_event_lists(text, donor, city, donor_city):
+    """Give a city page the two event blocks of another city, in the same place.
+
+    Webflow has none on the Mbeya page, so they stay hidden, without an empty state, until
+    pc-live.js has something to put in them.
+    """
+    blocks = re.findall(r'<section class="section-(?:me|events)">.*?</section>', donor, re.S)
+    if len(blocks) != 2 or "w-dyn-list" in text or text.count('<section class="section-map">') != 1:
+        raise ValueError(f"Event blocks changed on the {city} or {donor_city} page")
+    added = "".join(blocks).replace(donor_city, city).replace("<section ", "<section hidden ")
+    added, count = re.subn(r'<div class="w-dyn-empty"><div>[^<]*</div></div>', "", added)
+    if count != 2:
+        raise ValueError(f"Empty state changed on the {donor_city} page")
+    return text.replace('<section class="section-map">', added + '<section class="section-map">')
+
+
 def neutral_careers(text):
     """Drop the archived vacancies from the careers pages.
 

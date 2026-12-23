@@ -138,13 +138,14 @@
   }
 
   function fill(wrapper, items, build, listClass) {
-    if (!wrapper || !items.length) return; // keep the "No items found." state
+    if (!wrapper || !items.length) return; // the block stays hidden (Webflow's CSS; on Mbeya, "hidden")
     const list = node('div', listClass);
     list.setAttribute('role', 'list');
     items.forEach(item => list.append(build(item)));
     const empty = wrapper.querySelector('.w-dyn-empty');
     if (empty) empty.hidden = true;
     wrapper.prepend(list);
+    wrapper.closest('section').hidden = false;
   }
 
   async function events() {
@@ -158,7 +159,7 @@
       ({ data } = await request('/events?casino=' + encodeURIComponent(config.casino || 'all') +
         '&locale=' + encodeURIComponent(config.lang)));
     } catch {
-      return; // the CRM is unreachable: the empty state stays
+      return; // the CRM is unreachable: the blocks stay hidden
     }
     if (!data || !Array.isArray(data.events)) return;
     // Same rule as the CRM, for answers from a cache: gone at the end time, or a day after the start.
