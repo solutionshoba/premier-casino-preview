@@ -37,9 +37,18 @@ HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No it
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
 # What overrides/pc-live.js needs on a page; test_check.py compares these with the script.
-CONTACT_CLASSES = ("pop_bg", "pc-close", "pc-close-link", "pc-contact", "pc-status", "pc-retry", "pc-captcha",
-                   "pc-again", "pc-privacy", "w-form-done")
-CONTACT_FIELDS = {"name": "120", "email": "254", "message": "5000", "website": None}  # and their longest texts
+CONTACT_DIALOG = {  # class: (element, class of the element around it)
+    "pc-dialog": ("dialog", ""), "pop_bg": ("div", "pc-dialog"), "pop_block": ("div", "pc-dialog"),
+    "pc-close": ("button", "pop_block"), "pc-close-link": ("a", "pop_block"), "pc-form": ("div", "pop_block"),
+    "w-form-done": ("div", "pc-form"), "pc-again": ("button", "pc-form"), "pc-contact": ("form", "pc-form"),
+    "pc-fields": ("fieldset", "pc-contact"), "pc-privacy": ("a", "pc-contact"), "pc-status": ("p", "pc-contact"),
+    "pc-retry": ("button", "pc-contact"), "pc-captcha": ("div", "pc-contact"),
+    "pc-message": ("div", "pc-fields"), "pc-hp": ("div", "pc-fields"),
+}
+CONTACT_FIELDS = {  # name: (element, longest text, class of the element around it)
+    "name": ("input", "120", "pc-fields"), "email": ("input", "254", "pc-fields"),
+    "message": ("textarea", "5000", "pc-message"), "website": ("input", None, "pc-hp"),
+}
 LIVE_TEXTS = {"loading", "unavailable", "validation", "captcha", "captchaRejected", "sending", "failed", "uncertain",
               "conflict", "rateLimited", "allLocations", "disclaimer", "casinos"}
 EVENT_WRAPPERS = ("me_list-wrapper", "events_list-wrapper")
@@ -60,9 +69,13 @@ class Page(HTMLParser):
         self.elements = []  # (tag, attributes) of everything the live checks look at
         self.shown = []  # texts for people: page text, titles, labels, descriptions
         self._silent = 0
+        self._open = []  # classes of the open elements; reliable for our own markup
 
     def handle_starttag(self, tag, attributes):
         attrs = dict(attributes)
+        attrs[":parent"] = self._open[-1] if self._open else ""
+        if tag not in ("input", "img", "br", "meta", "link"):
+            self._open.append(attrs.get("class") or "")
         if tag in ("script", "style"):
             self._silent += 1
         if tag == "html":
@@ -93,6 +106,8 @@ class Page(HTMLParser):
             )
 
     def handle_endtag(self, tag):
+        if self._open:
+            self._open.pop()
         if tag in ("script", "style"):
             self._silent -= 1
 
@@ -143,7 +158,8 @@ def check_live_page(root, route, lang, text, page, mode, site):
     # contact link, dialog, form and the script behind them
     expected = 0 if route == "/lucky" else 1
     dialogs = [attrs for tag, attrs in page.elements if tag == "dialog" and attrs.get("id") == "_contact"]
-    links = [attrs for attrs in page.with_class("pc-contact-link") if attrs.get("href") == "#_contact"]
+    links = [attrs for tag, attrs in page.elements if tag == "a" and attrs.get("href") == "#_contact"
+             and "pc-contact-link" in (attrs.get("class") or "").split()]
     footers = page.with_class("footer_cta")
     if not len(links) == len(dialogs) == len(footers) == expected:
         yield f"{len(footers)} contact footers, {len(links)} contact links and {len(dialogs)} dialogs"
@@ -151,8 +167,8 @@ def check_live_page(root, route, lang, text, page, mode, site):
         yield f"unexpected or missing form: {page.forms}"
     if any(form.get("method") != "post" for form in page.forms):
         yield "contact form can put a message into the address bar"
-    if any("disabled" not in attrs for attrs in page.with_class("pc-fields")) or len(page.with_class("pc-fields")) != expected:
-        yield "contact fields are usable before the script runs"
+    if any("disabled" not in attrs or "hidden" not in attrs for attrs in page.with_class("pc-fields")):
+        yield "contact fields are offered before the script runs"
     if expected:
         yield from check_contact_dialog(text)
     config = re.findall(r'<script type="application/json" id="pc-live">(.*?)</script>', text, re.S)
@@ -189,20 +205,23 @@ def check_live_page(root, route, lang, text, page, mode, site):
 
 
 def check_contact_dialog(text):
-    """Everything the script looks up in the dialog, each exactly once."""
+    """The elements of the dialog, each once, of the right kind and in the right place."""
     dialog = Page()
-    dialog.feed(text[text.index("<dialog"):text.index("</dialog>")] if "<dialog" in text and "</dialog>" in text else "")
-    for name in CONTACT_CLASSES:
-        if len(dialog.with_class(name)) != 1:
-            yield f"contact dialog has {len(dialog.with_class(name))} elements .{name}"
-    fields = [(attrs.get("name"), attrs.get("maxlength")) for tag, attrs in dialog.elements if tag in ("input", "textarea")]
+    markup = re.search(r'<dialog id="_contact".*?</dialog>', text, re.S)
+    dialog.feed(markup[0] if markup else "")
+    for name, (element, parent) in CONTACT_DIALOG.items():
+        found = [(tag, attrs[":parent"]) for tag, attrs in dialog.elements if name in (attrs.get("class") or "").split()]
+        if len(found) != 1 or found[0][0] != element or parent not in ["", *found[0][1].split()]:
+            yield f"contact dialog: .{name} is {found}, expected <{element}> in .{parent}"
+    fields = [(attrs.get("name"), (tag, attrs.get("maxlength"), attrs[":parent"])) for tag, attrs in dialog.elements
+              if tag in ("input", "textarea", "select")]
     if sorted(fields, key=str) != sorted(CONTACT_FIELDS.items(), key=str):
         yield f"contact fields are {fields}"
     for link in dialog.with_class("pc-privacy"):  # the script shows it with the address from the CRM
         if "hidden" not in link or link.get("href") or link.get("target") != "_blank" or "noopener" not in link.get("rel", ""):
             yield f"privacy notice link is wrong: {link}"
-    if [attrs.get("type") for tag, attrs in dialog.elements if tag == "button"].count("submit") != 1:
-        yield "contact form has no single submit button"
+    if [attrs[":parent"] for tag, attrs in dialog.elements if tag == "button" and attrs.get("type") == "submit"] != ["pc-message"]:
+        yield "contact form has no single submit button among its fields"
 
 
 def check_live_texts(root, lang, config):

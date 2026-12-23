@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from check import CONTACT_CLASSES, EVENT_WRAPPERS, LIVE_TEXTS, find_errors
+from check import CONTACT_DIALOG, EVENT_WRAPPERS, LIVE_TEXTS, find_errors
 
 HERE = Path(__file__).parent
 SNAPSHOT = Path(os.environ.get("SNAPSHOT", HERE.parent / "2026-12-03" / "production-webflow"))
@@ -47,8 +47,9 @@ BROKEN_PRODUCTION = {
     "Webflow form is back": ("mbeya.html", r"</footer>", '</footer><form id="wf-form-Contact-Form" method="get"></form>', "unexpected or missing form"),
     "form sends with GET": ("arusha.html", r'method="post"', 'method="get"', "address bar"),
     "form without a method": ("arusha.html", r' method="post"', "", "address bar"),
-    "fields usable without the script": ("dodoma.html", r'class="pc-fields" disabled', 'class="pc-fields"', "usable before the script"),
-    "dialog missing on careers": ("careers.html", r"<dialog.*?</dialog>", "", "0 dialogs"),
+    "fields usable without the script": ("dodoma.html", r'class="pc-fields" disabled', 'class="pc-fields"', "offered before the script"),
+    "fields shown without the script": ("dodoma.html", r'class="pc-fields" disabled hidden', 'class="pc-fields" disabled', "offered before the script"),
+    "dialog missing on careers": ("careers.html", r"<dialog id=.*?</dialog>", "", "0 dialogs"),
     "contact link does nothing": ("zh/career-role.html", r'href="#_contact"', 'href="#"', "0 contact links"),
     "live script not loaded": ("index.html", r'<script src="/assets/pc-live\.[^>]*></script>', "", "live script missing"),
     "live configuration missing": ("index.html", r'<script type="application/json" id="pc-live">.*?</script>', "", "live configuration missing"),
@@ -57,18 +58,28 @@ BROKEN_PRODUCTION = {
     "contact form on the development CRM": ("mwanza.html", r"premier-hr-crm\.vercel", "premier-hr-crm-dev.vercel", "wrong CRM"),
     "local test address": ("index.html", r"https://premier-hr-crm\.vercel\.app", "http://127.0.0.1:8732", "local address"),
     # what the live script looks up
-    "close button not found": ("arusha.html", r'class="close-icon pc-close"', 'class="close-icon"', "0 elements .pc-close"),
-    "close link not found": ("arusha.html", r"pc-close-link", "", "0 elements .pc-close-link"),
-    "background not found": ("careers.html", r'class="pop_bg"', "", "0 elements .pop_bg"),
-    "status not found": ("zh/index.html", r'class="pc-status"', "", "0 elements .pc-status"),
-    "retry button not found": ("index.html", r'class="pc-retry" hidden', "hidden", "0 elements .pc-retry"),
-    "new message button not found": ("index.html", r'class="pc-again"', "", "0 elements .pc-again"),
-    "privacy link not found": ("arusha.html", r'<a class="pc-privacy".*?</a>', "", "0 elements .pc-privacy"),
+    "close button not found": ("arusha.html", r'class="close-icon pc-close"', 'class="close-icon"', ".pc-close is []"),
+    "close link not found": ("arusha.html", r"pc-close-link", "", ".pc-close-link is []"),
+    "background not found": ("careers.html", r'class="pop_bg"', "", ".pop_bg is []"),
+    "status not found": ("zh/index.html", r'class="pc-status"', "", ".pc-status is []"),
+    "retry button not found": ("index.html", r'class="pc-retry" hidden', "hidden", ".pc-retry is []"),
+    "new message button not found": ("index.html", r'class="pc-again"', "", ".pc-again is []"),
+    "privacy link not found": ("arusha.html", r'<a class="pc-privacy".*?</a>', "", ".pc-privacy is []"),
     "privacy link shown without an address": ("arusha.html", r'(class="pc-privacy"[^>]*) hidden', r"\1", "privacy notice link is wrong"),
     "privacy link with a fixed address": ("zh/arusha.html", r'class="pc-privacy"', 'class="pc-privacy" href="/privacy"', "privacy notice link is wrong"),
     "privacy link in the same tab": ("arusha.html", r'(class="pc-privacy") target="_blank"', r"\1", "privacy notice link is wrong"),
-    "captcha place not found": ("mwanza.html", r'class="pc-captcha"', "", "0 elements .pc-captcha"),
-    "success text not found": ("mwanza.html", r'class="success w-form-done"', "", "0 elements .w-form-done"),
+    "captcha place not found": ("mwanza.html", r'class="pc-captcha"', "", ".pc-captcha is []"),
+    "success text not found": ("mwanza.html", r'class="success w-form-done"', "", ".w-form-done is []"),
+    "dialog class missing": ("arusha.html", r'class="pop pc-dialog"', 'class="pop"', ".pc-dialog is []"),
+    "dialog is another element": ("arusha.html", r"<dialog (id=.*?)</dialog>", r"<div \1</div>", "0 dialogs"),
+    "contact link is a button": ("arusha.html", r'<a (href="#_contact"[^>]*>.*?)</a>', r"<button \1</button>", "0 contact links"),
+    "fieldset is a div": ("careers.html", r"<fieldset(.*?)</fieldset>", r"<div\1</div>", ".pc-fields is [('div'"),
+    "privacy link is a span": ("zh/arusha.html", r'<a (class="pc-privacy".*?)</a>', r"<span \1</span>", ".pc-privacy is [('span'"),
+    "status hidden with the fields": ("index.html", r'</fieldset>(.*?)(<p class="pc-status".*?</p>)', r"\2</fieldset>\1", ".pc-status is"),
+    "privacy link outside the form": ("index.html", r'(<a class="pc-privacy".*?</a>)(.*?</form>)', r"\2\1", ".pc-privacy is"),
+    "new message button inside the form": ("index.html", r'</form>(.*?)(<button type="button" class="pc-again".*?</button>)', r"\2</form>\1", ".pc-again is"),
+    "message outside the fieldset": ("index.html", r'(<div class="pc-message">.*?</div></button>\s*</div>)(.*?</fieldset>)', r"\2\1", ".pc-message is"),
+    "honeypot visible": ("index.html", r'<div class="pc-hp"[^>]*>(<input[^>]*>)</div>', r"\1", ".pc-hp is []"),
     "message field renamed": ("dodoma.html", r'name="message"', 'name="text"', "contact fields are"),
     "email field missing": ("dodoma.html", r'<input class="input w-input" name="email"[^>]*>', "", "contact fields are"),
     "honeypot missing": ("dodoma.html", r'<input name="website"[^>]*>', "", "contact fields are"),
@@ -134,12 +145,12 @@ class Broken(unittest.TestCase):
                 self.assertTrue(any(expected in error for error in errors), f"not noticed; errors: {errors[:5]}")
 
     def test_script_needs_are_checked(self):
-        """Every text and element pc-live.js uses is on the lists in check.py, and the other way round."""
+        """Every text and element pc-live.js uses is on the lists in check.py."""
         script = (HERE / "overrides" / "pc-live.js").read_text()
         self.assertEqual(set(re.findall(r"\bt\.(\w+)", script)), LIVE_TEXTS)
         looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector\('([^']+)'\)", script))))
-        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-dialog", "pc-contact-link"}  # own checks
-        self.assertEqual(looked_up - {""}, set(CONTACT_CLASSES) | set(EVENT_WRAPPERS) | elsewhere)
+        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-contact-link"}  # own checks
+        self.assertLessEqual(looked_up, {*CONTACT_DIALOG, *EVENT_WRAPPERS, *elsewhere})
 
     def test_production(self):
         root = self.folder / "site"
