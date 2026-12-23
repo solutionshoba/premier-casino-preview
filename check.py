@@ -24,7 +24,7 @@ CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
 PRODUCTION_URL = "https://www.premiercasino.tz"
 CRM_URLS = {"production": "https://premier-hr-crm.vercel.app", "stand": "https://premier-hr-crm-dev.vercel.app"}
 PRODUCTION_HOSTS = ["www.premiercasino.tz", "premiercasino.tz", "staging.premiercasino.tz"]
-ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-role", "/lucky")
+ROUTES = ("/", "/arusha", "/dodoma", "/mbeya", "/mwanza", "/careers", "/career-role", "/lucky", "/privacy")
 LANGUAGES = {"en": "", "zh-Hans": "/zh"}
 UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
 HIDDEN = {"/lucky"}  # asks search engines not to index it
@@ -34,6 +34,10 @@ EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
 }
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
+PRIVACY_NOTICE = {  # heading, number of sections, last line
+    "en": ("Privacy Notice", 5, "Last updated: 23 December 2026"),
+    "zh-Hans": ("隐私声明", 5, "最后更新：2026年12月23日"),
+}
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
 # What overrides/pc-live.js needs on a page; test_check.py compares these with the script.
@@ -186,6 +190,14 @@ def check_live_page(root, route, lang, text, page, mode, site):
     if len(scripts) != 1 or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()[:12] != scripts[0]:
         yield "live script missing or different from its name"
     yield from check_event_blocks(route, lang, text, page)
+    notices = [attrs.get("href") for attrs in page.with_class("footer_link") if "privacy" in attrs.get("href", "")]
+    if notices != [address("/privacy", prefix)] * expected:
+        yield f"privacy notice links in the footer: {notices}"
+    if route == "/privacy":
+        main = "".join(re.findall(r'<main class="pc-notice.*?</main>', text, re.S))
+        lines = re.findall(r"<(?:h1|h2|p)\b[^>]*>([^<]+)<", main)
+        if not lines or (lines[0], main.count("<h2"), lines[-1]) != PRIVACY_NOTICE[lang]:
+            yield "privacy notice text is wrong or incomplete"
 
     # careers module, and no vacancies before it has asked the CRM
     if route in ("/careers", "/career-role"):
@@ -202,6 +214,8 @@ def check_live_page(root, route, lang, text, page, mode, site):
             yield "archived vacancy cards present"
         if page.with_class("role-preview-list") or page.with_class("role-preview-category"):
             yield "archived vacancy description present"
+    elif "const CRM =" in text:
+        yield "careers module on another page"
 
 
 def check_contact_dialog(text):

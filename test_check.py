@@ -102,6 +102,15 @@ BROKEN_PRODUCTION = {
     "Mbeya heading not translated": ("zh/mbeya.html", r"姆贝亚活动", "Events Mbeya", "event headings are wrong"),
     "Mbeya blocks in another place": ("mbeya.html", r'(<section class="section-media">.*?</section>)(<section hidden class="section-me">.*?</section>)', r"\2\1", "not between the media and the map"),
     "Arusha block hidden": ("arusha.html", r'<section class="section-events"', '<section hidden class="section-events"', "arusha.html: event blocks lost their empty state"),
+    # privacy notice
+    "privacy page not in the sitemap": ("sitemap.xml", r"<url><loc>[^<]*/zh/privacy</loc>.*?</url>", "", "list of addresses is wrong"),
+    "privacy page without canonical": ("privacy.html", r'<link rel="canonical"[^>]*>', "", "privacy.html: canonical"),
+    "footer without the notice": ("careers.html", r'<a href="/privacy" class="footer_link">.*?</a>', "", "privacy notice links in the footer: []"),
+    "Chinese footer links the English notice": ("zh/index.html", r'href="/zh/privacy" class="footer_link"', 'href="/privacy" class="footer_link"', "privacy notice links in the footer"),
+    "notice misses a section": ("privacy.html", r'<section class="role-crm-section">.*?</section>', "", "privacy notice text"),
+    "notice without its date": ("privacy.html", r"Last updated: [^<]*", "", "privacy notice text"),
+    "Chinese notice in English": ("zh/privacy.html", r"<h1([^>]*)>[^<]*", r"<h1\1>Privacy Notice", "privacy notice text"),
+    "careers module on the notice": ("privacy.html", r"</body>", "<script>const CRM = 1;</script></body>", "careers module on another page"),
     # careers
     "careers module missing": ("careers.html", r"const CRM = ", "const X = ", "careers module missing"),
     "careers on another host list": ("careers.html", r'\["www\.premiercasino\.tz", ', "[", "careers module runs on"),
