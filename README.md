@@ -37,12 +37,38 @@ The source fonts come from https://github.com/google/fonts/tree/main/ofl/notoser
 
 The CRM only accepts requests from `https://www.premiercasino.tz` (other origins get 403). The Turnstile site key is probably limited to that domain too. Live vacancies and applications work again once the new hosting serves that domain, or after the CRM allows the staging address.
 
+## Production build
+
+`--production` builds the live site for `https://www.premiercasino.tz` into `site/`; `docs/` stays the GitHub Pages preview.
+
+```sh
+python3 build.py /path/to/production-webflow --production
+python3 check.py site --production
+```
+
+Compared with the preview, production pages:
+
+- can be indexed: canonical links, `hreflang` for English and Chinese, `sitemap.xml` and `robots.txt`. The hidden Lucky page has `noindex` and, like `/career-role`, no sitemap entry;
+- use extensionless, root-absolute addresses as on Webflow (`/arusha`, `/zh/arusha`). `vercel.json` serves `site/` with `cleanUrls`, no trailing slash, redirects for the old Webflow collection paths (`/events/*`, `/vacancies/*`) and basic security headers;
+- keep the Webflow careers module unchanged: the vacancy list and role pages load from the production HR CRM (`--crm-url`). It runs only on the hostnames in `production.CAREERS_HOSTS` plus `--careers-host`; the CRM must allow the same origins. Chinese pages show its texts in Chinese and keep role links under `/zh`; vacancies and the application form come from the CRM in English, as on Webflow;
+- send the contact form to `POST /api/public/v1/contact` with Turnstile and a hidden `website` field. The site key comes from `GET /vacancies` (`captcha.siteKey`). Until that response reports `capabilities.contactForm: true`, the form says that messages cannot be sent right now;
+- fill the "Events <city>" and "Soon in …" lists from `GET /api/public/v1/events`. When the CRM has no current items or cannot be reached, the lists keep the Webflow "No items found." state.
+
+The browser code lives in `overrides/pc-live.js`. Texts that only production uses are in `i18n/zh-Hans.production.json` (not proofread yet).
+
+To try the production build locally, `dev/local.py` serves it with clean URLs next to a stand-in for the CRM API. The stand-in answers with Cloudflare's Turnstile test key; its answers can be switched while it runs (see the file header):
+
+```sh
+python3 build.py /path/to/production-webflow --production --output /tmp/pc-site --crm-url http://127.0.0.1:8732 --careers-host 127.0.0.1
+python3 dev/local.py /tmp/pc-site
+```
+
 ## Hosting
 
 | Target | Configuration |
 | --- | --- |
 | GitHub Pages | Publish this repository's `main` branch from `/docs`. The preview uses a project path and includes `.nojekyll`. |
-| Vercel | Import this repository as a separate project. `vercel.json` serves `docs/` and supports extensionless routes. Use a Vercel preview deployment to check changes. |
+| Vercel | Import this repository as a separate project for the live site. `vercel.json` serves the production build in `site/` with extensionless routes. Use a Vercel preview deployment to check changes. |
 | DigitalOcean | Serve the contents of `docs/` on the Droplet with Nginx. `deploy/nginx.conf` is an example for a service behind a TLS proxy. Set the production hostname at the proxy when the site is ready. |
 
 Keep a staging URL for reviewing a specific revision. Promote the tested commit to production through a separate branch or release. Before switching the live domain, reconnect the CRM, implement the contact endpoint, connect the new CMS and analytics, verify the old URLs and sitemap, and test a synthetic application with an upload. Removing the preview notice by itself does not enable live services.

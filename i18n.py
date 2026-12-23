@@ -83,6 +83,14 @@ class Translator:
         else:
             data = json.loads((ROOT / f"{LANGUAGES[lang]['html']}.json").read_text())
             self.table, self.keep = data["text"], set(data["keep"])
+            # Texts that only the production build uses (live forms and CRM content).
+            extra = ROOT / f"{LANGUAGES[lang]['html']}.production.json"
+            if extra.is_file():
+                added = json.loads(extra.read_text())["text"]
+                overlap = set(added) & set(self.table)
+                if overlap:
+                    raise ValueError(f"{extra.name} repeats existing texts: {sorted(overlap)}")
+                self.table = {**self.table, **added}
 
     def text(self, value):
         """Translate a plain string (not HTML)."""
@@ -144,24 +152,32 @@ class Translator:
         return "".join(parts)
 
 
-def page_url(lang, filename):
+def page_url(lang, filename, clean=False):
+    """Address of a page relative to the site root; clean addresses have no .html (production)."""
     folder = LANGUAGES[lang]["dir"]
     name = "" if filename == "index.html" else filename
+    if clean:
+        name = name.removesuffix(".html")
+        return folder + ("/" + name if folder and name else name)
     return (folder + "/" if folder else "") + name
 
 
-def language_switch(text, lang, filename, site_url):
-    """Add hreflang links and a header language dropdown styled like the other menu items."""
+def language_switch(text, lang, filename, site_url, clean=False):
+    """Add hreflang links and a header language dropdown styled like the other menu items.
+
+    The preview links pages relatively (GitHub Pages project path); production uses
+    root-absolute, extensionless addresses.
+    """
     alternates = "".join(
-        f'<link rel="alternate" hreflang="{settings["html"]}" href="{site_url}{page_url(code, filename)}">'
+        f'<link rel="alternate" hreflang="{settings["html"]}" href="{site_url}{page_url(code, filename, clean)}">'
         for code, settings in LANGUAGES.items()
-    ) + f'<link rel="alternate" hreflang="x-default" href="{site_url}{page_url("en", filename)}">'
+    ) + f'<link rel="alternate" hreflang="x-default" href="{site_url}{page_url("en", filename, clean)}">'
     text = text.replace("</head>", alternates + SWITCH_STYLE + "</head>", 1)
 
-    up = "../" if LANGUAGES[lang]["dir"] else "./"
+    up = "/" if clean else "../" if LANGUAGES[lang]["dir"] else "./"
     links = []
     for code, settings in LANGUAGES.items():
-        href = up + page_url(code, filename) if page_url(code, filename) else up
+        href = up + page_url(code, filename, clean) if page_url(code, filename, clean) else up
         current = ' aria-current="true"' if code == lang else ""
         state = " w--current" if code == lang else ""
         links.append(
@@ -171,7 +187,7 @@ def language_switch(text, lang, filename, site_url):
     icon = NAV_ICON.search(text)
     if not icon:  # pages without the site header (Lucky) get a plain corner link
         other = next(code for code in LANGUAGES if code != lang)
-        href = up + page_url(other, filename)
+        href = up + page_url(other, filename, clean)
         return text.replace("</body>", (
             f'<a href="{href}" hreflang="{LANGUAGES[other]["html"]}" lang="{LANGUAGES[other]["html"]}" '
             'style="position:fixed;top:1rem;right:1rem;color:#e8c688;font:14px system-ui">'

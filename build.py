@@ -9,6 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
+import production
 from i18n import CJK_FONTS, LANGUAGES, Translator, language_switch
 from urllib.parse import urlsplit
 
@@ -31,10 +32,13 @@ LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
 CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
 OG_IMAGE = re.compile(r'(<meta content=")([^"]*)(" (?:property="og:image"|name="twitter:image")/?>)')
 OVERRIDES = Path(__file__).parent / "overrides"
-STYLE = """<meta name="robots" content="noindex, nofollow">
-<style>
+NOINDEX = '<meta name="robots" content="noindex, nofollow">\n'
+# Fixes for both modes. Webflow stacks the five documents in a column below 480 px, so the
+# strip could not be swiped; it stays one scrollable row, and touch gestures on it go to the
+# browser (not to Lenis).
+STYLE = """<style>
 .cert-gallery[open]{max-width:none}
-@media(max-width:767px){.section-sert .sert_block{flex-direction:row!important}}
+@media(max-width:767px){.section-sert .sert_block{flex-direction:row!important;touch-action:pan-x pan-y}}
 </style>
 """
 
@@ -83,7 +87,7 @@ CERT_SCROLL = r"""<script>
 </script>"""
 
 
-def link_for_preview(match):
+def link_for_preview(match, clean=False):
     quote, raw = match.groups()
     value = urlsplit(html.unescape(raw))
     if value.netloc and value.hostname not in SITE_HOSTS:
@@ -92,7 +96,9 @@ def link_for_preview(match):
         return match[0]
     if not value.path.startswith("/") or value.path not in PAGES:
         return match[0]
-    if value.path == "/":
+    if clean:
+        target = value.path
+    elif value.path == "/":
         target = "./"
     else:
         target = "./" + PAGES[value.path]
@@ -191,13 +197,26 @@ class AssetLocalizer:
         return tag.replace(integrity[0], replacement)
 
 
-def preview_page(route, text, localize, roles, site_url):
-    text = SCRIPT.sub(remove_live_script, text)
-    text = LINK.sub(link_for_preview, text)
-    text = FORMS.sub(freeze_form, text)
+def preview_page(route, text, localize, roles, site_url, live=None):
+    """Prepare one English page. `live` holds the production settings; None builds the preview."""
+    if live:
+        text = SCRIPT.sub(lambda m: m[0] if production.keep_script(*m.groups()) else "", text)
+        text = SCRIPT.sub(lambda m: production.careers_module(m[0], live["crm"], live["hosts"])
+                          if "const CRM =" in m[2] else m[0], text)
+        text = LINK.sub(lambda m: link_for_preview(m, clean=True), text)
+        text = production.contact_form(text)
+        text = production.without_static_application(text)
+        text = text.replace("</head>", STYLE + production.CONTACT_STYLE + "</head>", 1)
+    else:
+        text = SCRIPT.sub(remove_live_script, text)
+        text = LINK.sub(link_for_preview, text)
+        text = FORMS.sub(freeze_form, text)
+        text = text.replace("</head>", NOINDEX + STYLE + "</head>", 1)
     text = localize.replace(text)
     text = LINK_TAG.sub(localize.fix_stylesheet_integrity, text)
-    text = text.replace("</head>", STYLE + "</head>", 1)
+    # Lenis leaves touch gestures on the document strip to the browser.
+    text = text.replace('tabindex="0" data-w-id="5ccc4a4b-213b-e353-5fab-e8de6497bc7a"',
+                        'tabindex="0" data-lenis-prevent-touch="" data-w-id="5ccc4a4b-213b-e353-5fab-e8de6497bc7a"')
 
     def social_image(match):
         prefix, value, suffix = match.groups()
@@ -217,17 +236,17 @@ def preview_page(route, text, localize, roles, site_url):
         if "cert-scroll-controls" not in text:
             raise ValueError("Certificate scroller not found on the home page")
         text = text.replace("</body>", CERT_SCROLL + "</body>", 1)
-    if route == "/careers":
+    if route == "/careers" and not live:
         text = text.replace(
             'Explore opportunities across our four locations. Different backgrounds. Shared ambition.',
             'Example roles from the archived website. See the official careers page for current openings.',
         )
-    if route == "/career-role":
+    if route == "/career-role" and not live:
         text = text.replace("</body>", (
             '<script type="application/json" id="preview-roles">ROLES_JSON</script>'
             f'<script>{BOOTSTRAP}</script></body>'
         ), 1)
-    if route == "/lucky":
+    if route == "/lucky" and not live:
         text = re.sub(
             r'<iframe\b[^>]*\bsrc="https://casinosystem\.app/lucky"[^>]*>.*?</iframe>',
             '<main style="padding:5rem 1rem;text-align:center"><h1>Lucky Page</h1>'
@@ -240,7 +259,7 @@ def preview_page(route, text, localize, roles, site_url):
             "Discover unmatched excitement at Mwanza Casino, located on the 2nd floor of Rock City Mall.",
             "Discover Premier Casino Dodoma, located at New Dodoma Hotel.",
         )
-    if FORMS.search(text) or CRM_HOST.search(text):
+    if not live and (FORMS.search(text) or CRM_HOST.search(text)):
         raise ValueError(f"Live form or CRM integration in {PAGES[route]}")
     return text
 
@@ -274,7 +293,7 @@ def tighten_cjk_punctuation(text):
                    for i, part in enumerate(parts))
 
 
-def build(snapshot, output, base_path, site_url):
+def build(snapshot, output, base_path, site_url, live=None):
     if not (snapshot / "manifest.json").is_file():
         raise ValueError("Point the builder at the production-webflow folder from the migration archive.")
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", base_path):
@@ -290,40 +309,73 @@ def build(snapshot, output, base_path, site_url):
     localize = AssetLocalizer(snapshot, output)
     roles = archived_roles((snapshot / "pages" / "careers.html").read_text())
     english = {
-        route: preview_page(route, (snapshot / "pages" / filename).read_text(), localize, roles, site_url)
+        route: preview_page(route, (snapshot / "pages" / filename).read_text(), localize, roles, site_url, live)
         for route, filename in PAGES.items()
     }
+    if live:
+        shutil.copyfile(production.LIVE_SCRIPT, output / "assets" / production.live_asset_name())
+        union = next(file for file in localize.copied if file.endswith("_Union.svg"))
     missing, uncovered = {}, set()
     for lang, settings in LANGUAGES.items():
         folder = output / settings["dir"] if settings["dir"] else output
         folder.mkdir(exist_ok=True)
         translator = Translator(lang)
+        prefix = "/" + settings["dir"] if settings["dir"] else ""
         for route, filename in PAGES.items():
             text = english[route].replace("ROLES_JSON", roles_payload(roles, translator.text))
-            text = language_switch(text, lang, filename, site_url)
+            if live:
+                text = production.prefix_links(text, prefix)
+                text = production.careers_for_language(text, prefix, translator.text) if prefix else text
+                text = text.replace("</head>", production.head_links(route, site_url, prefix) + "</head>", 1)
+                text = text.replace("</body>", production.live_config(
+                    route, settings["html"], live["crm"], "/" + union, translator.text) + "</body>", 1)
+            text = language_switch(text, lang, filename, site_url, clean=bool(live))
             text = translator.page(text)
+            if live:
+                text = production.absolute_assets(text)
             if lang != "en":
                 text = tighten_cjk_punctuation(text)
                 visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", text, flags=re.S))
                 uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
             (folder / filename).write_text(text)
-        (folder / "404.html").write_text(not_found_page(base_path, lang, translator.text))
+        if not live:
+            (folder / "404.html").write_text(not_found_page(base_path, lang, translator.text))
+        elif lang != "en":
+            (output / "404.html").write_text(production.not_found_page(translator.text))
         if translator.missing:
             missing[lang] = sorted(translator.missing)
-    (output / ".nojekyll").touch()
+    if live:
+        lastmod = json.loads((snapshot / "manifest.json").read_text())["capturedAt"][:10]
+        languages = {code: {**s, "prefix": "/" + s["dir"] if s["dir"] else ""} for code, s in LANGUAGES.items()}
+        (output / "sitemap.xml").write_text(production.sitemap(PAGES, languages, site_url, lastmod))
+        (output / "robots.txt").write_text(production.robots(site_url))
+    else:
+        (output / ".nojekyll").touch()
     if uncovered:
         raise ValueError("Run fonts.py again; the Chinese fonts lack: " + "".join(sorted(uncovered)))
     if missing:
         raise ValueError("Untranslated strings:\n" + json.dumps(missing, ensure_ascii=False, indent=1))
-    print(f"Built {len(PAGES)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
+    mode = "production" if live else "preview"
+    print(f"Built the {mode}: {len(PAGES)} pages in {len(LANGUAGES)} languages and {len(localize.copied)} local assets in {output}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="production-webflow folder from the migration archive")
-    parser.add_argument("--output", type=Path, default=Path(__file__).parent / "docs")
-    parser.add_argument("--base-path", default="/premier-casino-preview/", help="Mount point used by the 404 page")
-    parser.add_argument("--site-url", default="https://solutionshoba.github.io/premier-casino-preview/",
-                        help="Public address of the output folder, used for social preview images and hreflang")
+    parser.add_argument("--production", action="store_true",
+                        help="Build the live site for www.premiercasino.tz (default output: site/)")
+    parser.add_argument("--output", type=Path, help="Output folder (default: docs/, or site/ with --production)")
+    parser.add_argument("--base-path", default="/premier-casino-preview/", help="Preview: mount point used by the 404 page")
+    parser.add_argument("--site-url", help="Public address of the output folder, used for social preview images, "
+                        "hreflang, canonical links and the sitemap")
+    parser.add_argument("--crm-url", default=production.CRM_URL, help="Production: HR CRM address")
+    parser.add_argument("--careers-host", action="append", default=[],
+                        help="Production: extra hostname where the careers module may call the CRM (repeatable)")
     args = parser.parse_args()
-    build(args.snapshot, args.output, args.base_path, args.site_url)
+    here = Path(__file__).parent
+    if args.production:
+        live = {"crm": args.crm_url.rstrip("/"), "hosts": production.CAREERS_HOSTS + tuple(args.careers_host)}
+        build(args.snapshot, args.output or here / "site", "/", args.site_url or production.PRODUCTION_URL, live)
+    else:
+        build(args.snapshot, args.output or here / "docs", args.base_path,
+              args.site_url or "https://solutionshoba.github.io/premier-casino-preview/")
