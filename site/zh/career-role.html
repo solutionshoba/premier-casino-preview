@@ -159,7 +159,7 @@ html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_c
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
-<link rel="alternate" hreflang="en" href="https://www.premiercasino.tz/career-role"><link rel="alternate" hreflang="zh-Hans" href="https://www.premiercasino.tz/zh/career-role"><link rel="alternate" hreflang="x-default" href="https://www.premiercasino.tz/career-role"><style>
+<meta name="robots" content="noindex"><link rel="alternate" hreflang="en" href="https://premier-casino-stage.vercel.app/career-role"><link rel="alternate" hreflang="zh-Hans" href="https://premier-casino-stage.vercel.app/zh/career-role"><link rel="alternate" hreflang="x-default" href="https://premier-casino-stage.vercel.app/career-role"><style>
 .nav-container{position:relative}
 .pc-lang{position:absolute;top:50%;right:3.4rem;transform:translateY(-50%)}
 .pc-lang .nav-drop_list{left:auto;right:0}
@@ -559,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 (function () {
   'use strict';
-  const CRM = "https://premier-hr-crm.vercel.app";
+  const CRM = "https://premier-hr-crm-dev.vercel.app";
   const API = CRM + '/api/public/v1';
   // Content-addressed build from /embed/premier-careers.v1.json ("file", "integrity").
   const EMBED_FILE = 'premier-careers.v1.e61e8a2f5a10.js';
@@ -567,7 +567,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const NETWORK_LOCATION = "Premier Casino 坦桑尼亚各门店";
   // D52: a network role names the network, not the cities of its internal recruitment cycles.
   const place = (v, sep) => v.workLocationMode === 'network_rotation' ? NETWORK_LOCATION : Array.from(new Set(v.openings.map(o => o.venue.city))).join(sep);
-  const allowedHosts = new Set(["www.premiercasino.tz", "premiercasino.tz", "staging.premiercasino.tz"]);
+  const allowedHosts = new Set(["premier-casino-stage.vercel.app"]);
   if (!allowedHosts.has(location.hostname)) return;
   document.querySelectorAll('.pc-careers-fallback').forEach(el => el.remove());
   // D51: carry only the supported link tag (exactly one utm_source equal to "linkedin" after
@@ -747,4 +747,4 @@ document.addEventListener('DOMContentLoaded', function () {
   else if (document.querySelector('.careers-page')) void listPage();
 })();
 
-</script><script type="application/json" id="pc-live">{"api": "https://premier-hr-crm.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.9b6c0e0b977e.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
+</script><script type="application/json" id="pc-live">{"api": "https://premier-hr-crm-dev.vercel.app/api/public/v1", "lang": "zh-Hans", "casino": null, "unionIcon": "/assets/dd812617f437-696d074410b8041e01506fcf_Union.svg", "t": {"loading": "正在加载安全验证…", "unavailable": "目前无法通过网站发送消息，请稍后再试。", "validation": "请检查标出的字段。", "captcha": "请完成安全验证。", "captchaRejected": "安全验证未通过，消息尚未发送。请再次点击“发送”。", "sending": "正在发送…", "failed": "抱歉！提交表单时出现问题。", "uncertain": "无法确认您的消息是否已送达。请再次点击“发送”，消息不会重复送达。", "conflict": "您之前的留言版本已送达。如需同时发送当前版本，请再次点击“发送”。", "rateLimited": "发送的消息过多，请在 {time} 后再试。", "allLocations": "所有分店", "disclaimer": "18岁以上 | 请注意：本内容为博彩广告。不应将博彩视为解决财务问题的途径。请仔细阅读条款与条件，理性参与博彩。", "casinos": {"arusha": "阿鲁沙", "dodoma": "多多马", "mbeya": "姆贝亚", "mwanza": "姆万扎"}}}</script><script src="/assets/pc-live.9b6c0e0b977e.js" defer></script><script>document.querySelectorAll('.pc-lang a').forEach(a=>{a.search=location.search;a.hash=location.hash})</script></body></html>
