@@ -9,10 +9,13 @@ public data (vacancies list and the careers embed file) when --proxy-vacancies i
 Switch the CRM answers while the bench runs (no restart):
     curl 'http://127.0.0.1:8732/__scenario?contact=201&events=sample&capability=1'
     contact: 201 | 400 | 400url | 403 | 409 | 429 | 503 | 404 | drop (connection lost) |
-             stall201 | stall500 (headers arrive, the body never does)
+             stall201 | stall500 (headers arrive, the body never does) |
+             slow201 | slow400 | … (the answer takes two seconds)
     events: sample | long (longest texts the CRM accepts) | soon (no "event" items) |
+            expiring (two items end a few seconds after the answer) |
             empty | error | down (no answer)
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
+    notice: ok | none | script | relative (address of the privacy notice)
     retry: Retry-After seconds for 429   expose: 1 | 0 (Retry-After readable through CORS)
     live: 1 | 0 (pc-live.js fails to load)
 The captcha uses Cloudflare's public test key, which always passes.
@@ -31,9 +34,10 @@ from urllib.parse import parse_qs, urlsplit
 
 TEST_SITE_KEY = "1x00000000000000000000AA"
 REAL_CRM = "https://premier-hr-crm.vercel.app"
-SCENARIO = {"contact": "201", "events": "sample", "capability": "1", "vacancies": "ok",
+SCENARIO = {"contact": "201", "events": "sample", "capability": "1", "vacancies": "ok", "notice": "ok",
             "retry": "600", "expose": "1", "live": "1"}
 STALL_SECONDS = 60
+NOTICES = {"ok": "https://example.com/privacy-notice", "script": "javascript:alert(1)", "relative": "/privacy"}
 RECEIVED = []
 
 
@@ -71,6 +75,16 @@ def real_crm(path):
     request = urllib.request.Request(REAL_CRM + path, headers={"Origin": "https://www.premiercasino.tz"})
     with urllib.request.urlopen(request, timeout=20) as answer:
         return answer.read()
+
+
+def expiring_events():
+    """One item reaches its end time and one its first day soon after the answer; one stays."""
+    now = datetime.now(timezone.utc)
+    common = {"casino": "mbeya", "summary": "Synthetic.", "imageUrl": None}
+    return [{**common, "id": "x1", "kind": "event", "title": "Ends in seconds", "startsAt": (now - timedelta(hours=1)).isoformat(),
+             "endsAt": (now + timedelta(seconds=6)).isoformat()},
+            {**common, "id": "x2", "kind": "soon", "title": "First day ends", "startsAt": (now - timedelta(hours=24, seconds=-6)).isoformat()},
+            {**common, "id": "x3", "kind": "soon", "title": "Stays", "startsAt": (now + timedelta(days=3)).isoformat()}]
 
 
 def long_events():
@@ -172,6 +186,7 @@ class Crm(SimpleHTTPRequestHandler):
             if self.proxy:
                 data = json.loads(real_crm(url.path))
             data["captcha"] = {"provider": "turnstile", "siteKey": TEST_SITE_KEY}
+            data["privacyNotice"] = {"version": "synthetic", "url": NOTICES.get(SCENARIO["notice"])}
             data.setdefault("capabilities", {})
             if SCENARIO["capability"] == "1":
                 data["capabilities"]["contactForm"] = True
@@ -188,7 +203,7 @@ class Crm(SimpleHTTPRequestHandler):
                 return None
             casino = query.get("casino", "all")
             soon = lambda: [e for e in sample_events(casino) if e["kind"] == "soon"]  # noqa: E731
-            events = {"empty": list, "long": long_events, "soon": soon}.get(
+            events = {"empty": list, "long": long_events, "soon": soon, "expiring": expiring_events}.get(
                 SCENARIO["events"], lambda: sample_events(casino))()
             return self.reply(200, {"events": events})
         if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and self.image:
@@ -209,7 +224,9 @@ class Crm(SimpleHTTPRequestHandler):
             return self.stall(int(SCENARIO["contact"][5:]))
         if SCENARIO["contact"] == "400url":
             return self.reply(400, {"ok": False, "error": {"code": "validation", "fields": {"pageUrl": ["too long"]}}})
-        status = int(SCENARIO["contact"])
+        if SCENARIO["contact"].startswith("slow"):
+            time.sleep(2)
+        status = int(SCENARIO["contact"].removeprefix("slow"))
         payloads = {
             201: {"ok": True, "id": "c-test"},
             400: {"ok": False, "error": {"code": "validation", "fields": {"email": ["invalid"]}, "requestId": "r1"}},
