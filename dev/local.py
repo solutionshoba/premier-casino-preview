@@ -13,6 +13,8 @@ Switch the CRM answers while the bench runs (no restart):
              slow201 | slow400 | … (the answer takes two seconds)
     events: sample | long (longest texts the CRM accepts) | soon (no "event" items) |
             expiring (two items end a few seconds after the answer) |
+            plain (one soon item, no image) | photo (one, with an image) | gone (one, its image is a 404) |
+            mixed (all three) |
             short (of long, only the last items) | edited (sample, one item changed and without its link) |
             empty | error | down (no answer)
     jackpots: sample | one | ten | long (ten rows, longest texts and amounts the CRM accepts) |
@@ -117,6 +119,16 @@ def long_events():
              "startsAt": (now + timedelta(days=2 + i)).isoformat(), "endsAt": (now + timedelta(days=9 + i)).isoformat(),
              "imageUrl": f"/api/public/v1/events/{kind}{i}/image"}
             for kind in ("event", "soon") for i, (title, summary) in enumerate(texts)]
+
+
+def soon_events(scenario):
+    """Items of the "Soon in …" block with an image, without one and with one that does not load."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    items = [{"id": name, "kind": "soon", "casino": "all", "title": title, "summary": "Synthetic item for all casinos.",
+              "startsAt": (now + timedelta(days=day)).isoformat(), "imageUrl": url and f"/api/public/v1/events/{url}/image"}
+             for day, (name, title, url) in enumerate((("photo", "Live music night", "photo"), ("plain", "New Year draw", None),
+                                                       ("gone", "Poker tournament", "gone")), 5)]
+    return items if scenario == "mixed" else [item for item in items if item["id"] == scenario]
 
 
 def sample_events(casino):
@@ -235,8 +247,10 @@ class Crm(SimpleHTTPRequestHandler):
             events = {"empty": list, "long": long_events, "soon": soon, "expiring": expiring_events,
                       "short": lambda: [e for e in long_events() if e["title"] == "Short"], "edited": edited}.get(
                 SCENARIO["events"], lambda: sample_events(casino))()
+            if SCENARIO["events"] in ("plain", "photo", "gone", "mixed"):
+                events = soon_events(SCENARIO["events"]) + [e for e in sample_events(casino) if e["kind"] == "event"]
             return self.reply(200, {"events": events})
-        if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and self.image:
+        if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and "/gone/" not in url.path:
             return self.reply(200, self.image.read_bytes(), "image/webp")
         return self.reply(404, {"ok": False, "error": {"code": "not_found"}})
 
@@ -278,7 +292,7 @@ def main():
                         help="Serve the real public vacancies list and careers embed (read-only)")
     args = parser.parse_args()
     site = args.site.resolve()
-    Crm.image = next(iter(sorted((site / "assets").glob("*.webp"))), None)
+    [Crm.image] = (site / "assets").glob("3dfcc0cf1612-*.webp")  # a photo from the site's gallery
     Crm.proxy = args.proxy_vacancies
     crm = ThreadingHTTPServer(("127.0.0.1", args.crm_port), Crm)
     threading.Thread(target=crm.serve_forever, daemon=True).start()

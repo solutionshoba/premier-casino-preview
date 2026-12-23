@@ -148,6 +148,13 @@
     return img;
   }
 
+  function brandMark() {
+    const mark = node('img');
+    mark.src = config.unionIcon;
+    mark.alt = '';
+    return mark;
+  }
+
   // Markup of the Webflow collection templates ("Events <city>" and "Soon in …").
   function eventItem(item) {
     const wrapper = node('div', 'me_list-item');
@@ -156,10 +163,7 @@
     const block = node('div', long ? 'me_block is-long' : 'me_block');
     const head = node('div', 'me_head');
     const icon = node('div', 'me_head-icon');
-    const union = node('img');
-    union.src = config.unionIcon;
-    union.alt = '';
-    icon.append(union);
+    icon.append(brandMark());
     head.append(node('div', 'text-size-regular text-color-blue text-style-allcaps mobile-small', when(item)), icon,
       node('div', 'text-size-regular text-color-blue text-style-allcaps mobile-small', place(item)));
     const title = node('div', 'me_title');
@@ -182,8 +186,18 @@
     wrapper.setAttribute('role', 'listitem');
     const card = node('div', 'event_card');
     const media = node('div', 'event_card-media');
+    // No image, or one that does not load: the brand mark in its place (on phones nothing at all).
+    const withoutImage = () => {
+      media.className = 'event_card-media pc-no-image';
+      media.replaceChildren(brandMark());
+    };
     const picture = image(item);
-    if (picture) media.append(picture);
+    if (picture) {
+      picture.onerror = withoutImage;
+      media.append(picture);
+    } else {
+      withoutImage();
+    }
     const content = node('div', 'events_card-content');
     const info = node('div', 'events_card-info');
     info.append(node('div', 'text-size-medium text-color-blue', when(item)),

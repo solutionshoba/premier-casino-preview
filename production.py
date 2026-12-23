@@ -78,6 +78,17 @@ html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_c
 :is(.me_head,.events_card-info)>*{word-break:keep-all}
 :is(.me_head,.events_card-info)>:last-child{flex:none;text-align:right}
 @media(max-width:991px){.me_head,.events_card-info{gap:1.5rem}}
+/* "Soon in …": lines across the whole container between the items, none after the last one. Before
+   the FAQ one line closes the block, midway between the last item and the big letters of the
+   FAQ heading; on the city pages the edge of the map does. */
+.events_card-content{border-bottom:0}
+.events_list-item+.events_list-item{padding-top:2.5rem;border-top:1px solid #202020}
+.section-events:has(+.section-faq){padding-bottom:0}
+.section-events:has(+.section-faq) .events_list{padding-bottom:7.5rem;border-bottom:1px solid #202020}
+.pc-no-image{display:flex;justify-content:center;align-items:center;background:var(--gray--900);border:1px solid #202020}
+.pc-no-image img{width:5.4rem;height:auto;opacity:.4}
+@media(max-width:991px){.events_list-item+.events_list-item{padding-top:1.25rem}.section-events:has(+.section-faq) .events_list{padding-bottom:5.5rem}.pc-no-image img{width:4rem}}
+@media(max-width:479px){.pc-no-image{display:none}.events_list{gap:0}.events_list-item+.events_list-item{padding-top:2.25rem}.section-events:has(+.section-faq){padding-bottom:2rem}.section-events:has(+.section-faq) .events_list{padding-bottom:3.5rem}}
 .pc-event-link{color:inherit;text-decoration:none}
 .pc-event-link:hover,.pc-event-link:focus-visible{text-decoration:underline}
 </style>
