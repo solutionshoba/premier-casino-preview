@@ -13,6 +13,7 @@ Switch the CRM answers while the bench runs (no restart):
              slow201 | slow400 | … (the answer takes two seconds)
     events: sample | long (longest texts the CRM accepts) | soon (no "event" items) |
             expiring (two items end a few seconds after the answer) |
+            short (of long, only the last items) | edited (sample, one item changed and without its link) |
             empty | error | down (no answer)
     vacancies: ok | error | stall        capability: 1 (contact form live) | 0 (not deployed yet)
     notice: ok | none | script | relative (address of the privacy notice)
@@ -202,8 +203,11 @@ class Crm(SimpleHTTPRequestHandler):
                 self.close_connection = True
                 return None
             casino = query.get("casino", "all")
+            edited = lambda: [{**e, "title": "Changed title", "ctaUrl": None} if e["id"] == "e2" else e  # noqa: E731
+                              for e in sample_events(casino)]
             soon = lambda: [e for e in sample_events(casino) if e["kind"] == "soon"]  # noqa: E731
-            events = {"empty": list, "long": long_events, "soon": soon, "expiring": expiring_events}.get(
+            events = {"empty": list, "long": long_events, "soon": soon, "expiring": expiring_events,
+                      "short": lambda: [e for e in long_events() if e["title"] == "Short"], "edited": edited}.get(
                 SCENARIO["events"], lambda: sample_events(casino))()
             return self.reply(200, {"events": events})
         if url.path.startswith("/api/public/v1/events/") and url.path.endswith("/image") and self.image:
