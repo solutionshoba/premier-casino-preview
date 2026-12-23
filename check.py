@@ -29,6 +29,8 @@ LANGUAGES = {"en": "", "zh-Hans": "/zh"}
 UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
 HIDDEN = {"/lucky"}  # asks search engines not to index it
 CASINOS = {"/arusha": "阿鲁沙", "/dodoma": "多多马", "/mbeya": "姆贝亚", "/mwanza": "姆万扎"}
+WORDMARK = "3570266ca1e4397ecb5851a2782ff2808577c747e7ffef7e866ca5b0becfa174"  # SHA-256 of the header logo "20 CASINO 15"
+COPYRIGHT = {"en": "©2015 Premier Casino. All rights reserved.", "zh-Hans": "©2015 Premier Casino。保留所有权利。"}
 EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "en": lambda route: [f"Events {route[1:].capitalize()}", f"Soon in {route[1:].capitalize()}"],
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
@@ -135,6 +137,18 @@ def page_file(route, prefix):
 def alternates(route, site):
     links = {(lang, site + address(route, prefix)) for lang, prefix in LANGUAGES.items()}
     return links | {("x-default", site + address(route, ""))}
+
+
+def check_founding_year(text, page):
+    """Premier Casino was founded in 2015. Webflow says 2025 in the header (drawn), the footer and the social image."""
+    logos = [hashlib.sha256(logo.encode()).hexdigest() for logo in re.findall(r'<div class="logo w-embed">(.*?)</div>', text, re.S)]
+    if logos != [WORDMARK] * len(page.with_class("navbar")):
+        yield "header logo is not the one with 2015"
+    lines = re.findall(r'<div class="footer_legal"><div[^>]*>([^<]*)</div>', text)
+    if lines != [COPYRIGHT.get(page.lang)] * text.count("<footer"):
+        yield f"copyright line is {lines}"
+    if any(re.search(r"©\s*2025", shown) for shown in page.shown) or "M156.134 47.5251" in text or "_baner.jpg" in text:
+        yield "the year 2025 is back"
 
 
 def check_live_page(root, route, lang, text, page, mode, site):
@@ -393,6 +407,7 @@ def find_errors(root, mode="preview"):
         page = Page()
         page.feed(text)
         name = str(file.relative_to(root))
+        errors.extend(f"{name}: {error}" for error in check_founding_year(text, page))
         if production:
             if name in routes:
                 errors.extend(f"{name}: {error}" for error in check_live_page(root, *routes[name], text, page, mode, site))

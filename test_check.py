@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import build
 from check import CONTACT_DIALOG, EVENT_WRAPPERS, LIVE_TEXTS, find_errors
 
 HERE = Path(__file__).parent
@@ -135,6 +136,17 @@ BROKEN_PRODUCTION = {
     "link with .html": ("index.html", r'href="/arusha"', 'href="/arusha.html"', "page link with .html"),
     "relative link": ("index.html", r'href="/arusha"', 'href="./arusha"', "relative link"),
 }
+OLD_TWO = "M156.134 47.5251C157.242 46.6037 159.075 44.9843 159.075 43.4114"  # start of the "2" of "25"
+BROKEN_YEAR = {  # live site and preview
+    "old header logo": ("arusha.html", r"M158\.732 48\.196", OLD_TWO, "arusha.html: the year 2025 is back"),
+    "header logo changed": ("zh/careers.html", r"M158\.732 48\.196", "M158.7 48.196", "zh/careers.html: header logo"),
+    "header logo missing": ("index.html", r'<div class="logo w-embed">.*?</div>', "", "index.html: header logo"),
+    "old copyright year": ("index.html", r"©2015", "©2025", "index.html: the year 2025 is back"),
+    "old Chinese copyright year": ("zh/dodoma.html", r"©2015", "©2025", "zh/dodoma.html: copyright line"),
+    "old year written another way": ("mwanza.html", r"</footer>", "<p>&copy; 2025 Premier Casino</p></footer>", "mwanza.html: the year 2025 is back"),
+    "copyright line missing": ("career-role.html", r'<div class="footer_legal">.*?</div>', "", "career-role.html: copyright line"),
+    "old social image": ("mbeya.html", r"og-image-2015\.jpg", "6986115abfce0217ebebcfa3_baner.jpg", "mbeya.html: the year 2025 is back"),
+}
 BROKEN_STAND = {
     "stand can be indexed": ("arusha.html", r'<meta name="robots" content="noindex">', "", "arusha.html: noindex missing"),
     "stand on the production CRM": ("careers.html", r"premier-hr-crm-dev", "premier-hr-crm", "wrong CRM"),
@@ -180,7 +192,7 @@ class Broken(unittest.TestCase):
     def test_production(self):
         root = self.folder / "site"
         shutil.copytree(HERE / "site", root)
-        self.assert_noticed(root, "production", BROKEN_PRODUCTION)
+        self.assert_noticed(root, "production", BROKEN_PRODUCTION | BROKEN_YEAR)
 
         for name in ("zh/mbeya.html", "404.html"):
             with self.subTest(f"{name} missing"):
@@ -199,6 +211,21 @@ class Broken(unittest.TestCase):
             script.write_text(good)
             (root / "assets" / "pc-live.0.js").touch()
             self.assertIn("assets: expected exactly one live script", find_errors(root, "production"))
+
+    def test_preview(self):
+        root = self.folder / "docs"
+        shutil.copytree(HERE / "docs", root)
+        self.assert_noticed(root, "preview", BROKEN_YEAR)
+
+    def test_build_stops_without_the_old_year(self):
+        for wrong, right in build.YEARS:
+            page = "".join(old for old, _ in build.YEARS)
+            self.assertNotIn(wrong, build.founding_year("/arusha", page))
+            for changed in (page.replace(wrong, ""), page.replace(wrong, right), page + wrong):
+                with self.assertRaises(ValueError):
+                    build.founding_year("/arusha", changed)
+        with self.assertRaises(ValueError):
+            build.founding_year("/lucky", page)
 
     @unittest.skipUnless(SNAPSHOT.is_dir(), "needs the Webflow snapshot")
     def test_stand(self):
