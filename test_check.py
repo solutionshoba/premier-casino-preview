@@ -149,7 +149,7 @@ class Broken(unittest.TestCase):
         script = (HERE / "overrides" / "pc-live.js").read_text()
         self.assertEqual(set(re.findall(r"\bt\.(\w+)", script)), LIVE_TEXTS)
         looked_up = set(re.findall(r"\.([\w-]+)", " ".join(re.findall(r"querySelector\('([^']+)'\)", script))))
-        elsewhere = {"section-me", "section-events", "w-dyn-empty", "pc-contact-link"}  # own checks
+        elsewhere = {"section-me", "section-events", "pc-contact-link"}  # own checks
         self.assertLessEqual(looked_up, {*CONTACT_DIALOG, *EVENT_WRAPPERS, *elsewhere})
 
     def test_production(self):
