@@ -24,7 +24,7 @@ python3 build.py /path/to/production-webflow --output /tmp/premier-build
 python3 check.py /tmp/premier-build
 ```
 
-The build stops when a page has English text without a Chinese translation. Add the string to `i18n/zh-Hans.json` under `text`, or under `keep` for names that stay in Latin script. Pass `--site-url` when the preview moves to another address; social preview images and `hreflang` links use it. `overrides/og-image-2015.jpg` replaces the Webflow social image, which shows the wrong year.
+The build stops when a page has English text without a Chinese translation. Add the string to `i18n/zh-Hans.json` under `text`, or under `keep` for names that stay in Latin script. Pass `--site-url` when the preview moves to another address; social preview images and `hreflang` links use it. Webflow shows 2025 as the founding year; the build corrects it to 2015 in the header logo, the home page, the footer and the social image (`overrides/og-image-2015.jpg`), and stops when the old header logo, hero year or footer line is not there.
 
 The brand fonts have no Chinese characters. Chinese headings use Noto Serif SC Light and italic accents use Smiley Sans (renamed "PC Accent SC", as its OFL licence requires). Both are subsets in `overrides/fonts/` with their licences. When new translations add characters, the build stops and lists them; then run:
 

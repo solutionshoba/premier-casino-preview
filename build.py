@@ -30,6 +30,14 @@ FORMS = re.compile(r"<form\b([^>]*)>(.*?)</form\s*>", re.I | re.S)
 LINK = re.compile(r'\bhref=(["\'])([^"\']*)\1', re.I)
 LINK_TAG = re.compile(r"<link\b[^>]*>", re.I)
 CRM_HOST = re.compile(r"premier-hr-crm[\w-]*\.vercel\.app")
+# Premier Casino was founded in 2015; the Webflow header and footer say 2025. In the header's
+# wordmark the "2" of "25" gives way to the "1" of the official logo ("Premier Casino - Logo
+# Usage (2015).pdf", page 1), scaled so that the "5" of the logo lies exactly on the "5" here.
+YEARS = (
+    ('d="M156.134 47.5251C157.242 46.6037 159.075 44.9843 159.075 43.4114C159.075 42.5552 158.731 42.1178 157.958 42.1178C157.437 42.1178 156.944 42.397 156.516 42.8158L156.311 42.034C156.73 41.8293 157.474 41.6338 158.126 41.6338C159.205 41.6338 160.183 42.0712 160.192 43.3556C160.211 45.2263 158.321 46.3431 157.139 47.339H160.192L160.015 48.1952H156.134V47.5251ZM162.375 48.2417',
+     'd="M158.732 48.196C158.834 46.427 158.89 44.779 158.825 43.039H157.773V42.723C158.629 42.621 159.262 42.146 159.625 41.587H159.896C159.802 43.774 159.802 46.046 159.877 48.196ZM162.375 48.2417'),
+    ("©2025 Premier Casino. All rights reserved.", "©2015 Premier Casino. All rights reserved."),
+)
 OG_IMAGE = re.compile(r'(<meta content=")([^"]*)(" (?:property="og:image"|name="twitter:image")/?>)')
 OVERRIDES = Path(__file__).parent / "overrides"
 NOINDEX = '<meta name="robots" content="noindex, nofollow">\n'
@@ -226,6 +234,7 @@ def preview_page(route, text, localize, roles, site_url, live=None):
         return prefix + site_url + value.removeprefix("./") + suffix
 
     text = OG_IMAGE.sub(social_image, text)
+    text = founding_year(route, text)
     # The Webflow map embeds were copied with Russian labels (pb "!1sru!2sua"); show English.
     # Translator.page switches them to the page language.
     text = text.replace("!1sru!2sua", "!1sen!2stz").replace("&iwloc=&output=embed", "&iwloc=&hl=en&output=embed")
@@ -262,6 +271,15 @@ def preview_page(route, text, localize, roles, site_url, live=None):
         )
     if not live and (FORMS.search(text) or CRM_HOST.search(text)):
         raise ValueError(f"Live form or CRM integration in {PAGES[route]}")
+    return text
+
+
+def founding_year(route, text):
+    """The year in the header and the footer. The Lucky page has neither."""
+    for wrong, right in YEARS:
+        if text.count(wrong) != (route != "/lucky"):
+            raise ValueError(f"Year 2025 not found once on {route}: {wrong[:40]}…")
+        text = text.replace(wrong, right)
     return text
 
 
