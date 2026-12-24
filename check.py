@@ -30,16 +30,17 @@ UNLISTED = {"/career-role", "/lucky"}  # no canonical link, not in the sitemap
 HIDDEN = {"/lucky"}  # asks search engines not to index it
 CASINOS = {"/arusha": "阿鲁沙", "/dodoma": "多多马", "/mbeya": "姆贝亚", "/mwanza": "姆万扎"}
 WORDMARK = "3570266ca1e4397ecb5851a2782ff2808577c747e7ffef7e866ca5b0becfa174"  # SHA-256 of the header logo "20 CASINO 15"
+SOCIAL_IMAGE = "31cd8debc686e0b304e1bb3e10be6b25a273b979b1f947ae9a8d1e69ae022b13"  # SHA-256 of og-image-2015.jpg
 COPYRIGHT = {"en": "©2015 Premier Casino. All rights reserved.", "zh-Hans": "©2015 Premier Casino。保留所有权利。"}
 EVENT_HEADINGS = {  # of the "Events <city>" and "Soon in …" blocks
     "en": lambda route: [f"Events {route[1:].capitalize()}", f"Soon in {route[1:].capitalize()}"],
     "zh-Hans": lambda route: [f"{CASINOS[route]}活动", f"{CASINOS[route]}即将呈现"],
 }
 HIDDEN_EVENTS = {"/mbeya"}  # Webflow has no blocks here: hidden, without "No items found.", until filled
-NOTICE_DATE = "2026-12-23"
+NOTICE_DATE = "2026-12-24"
 NOTICE_TEXT = {  # SHA-256 of the approved text
-    "en": "c69a39b39b53be02e43056b9cefa7aec190bdbe4b14db55a0ffc5ef1851683dc",
-    "zh-Hans": "c9f985b374fabe1a7debef24875dff95989535c7316a4e882b748e0b08cfed66",
+    "en": "2cf05379477875b7aecaf36d007bb521853ea660f577f8ba5517ad28b349f0aa",
+    "zh-Hans": "48811d91039a9422ab2713aaef56ae60079ce98f2de9e7c0f9b2587dbf6ee612",
 }
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 XHTML = "{http://www.w3.org/1999/xhtml}"
@@ -139,16 +140,27 @@ def alternates(route, site):
     return links | {("x-default", site + address(route, ""))}
 
 
-def check_founding_year(text, page):
-    """Premier Casino was founded in 2015. Webflow says 2025 in the header (drawn), the footer and the social image."""
+def check_founding_year(name, text, page):
+    """Premier Casino was founded in 2015. Webflow says 2025 in the header (drawn), the hero, the footer and the social image."""
     logos = [hashlib.sha256(logo.encode()).hexdigest() for logo in re.findall(r'<div class="logo w-embed">(.*?)</div>', text, re.S)]
     if logos != [WORDMARK] * len(page.with_class("navbar")):
         yield "header logo is not the one with 2015"
     lines = re.findall(r'<div class="footer_legal"><div[^>]*>([^<]*)</div>', text)
     if lines != [COPYRIGHT.get(page.lang)] * text.count("<footer"):
         yield f"copyright line is {lines}"
+    hero = re.findall(r'class="[^"]*\bhome-heading-number\b[^"]*"[^>]*>([^<]*)', text)
+    if hero != (["20", "15"] if name in ("index.html", "zh/index.html") else []):
+        yield f"year in the hero is {hero}"
     if any(re.search(r"©\s*2025", shown) for shown in page.shown) or "M156.134 47.5251" in text or "_baner.jpg" in text:
         yield "the year 2025 is back"
+
+
+def check_social_image(root):
+    image = root / "assets" / "og-image-2015.jpg"
+    if not image.is_file() or hashlib.sha256(image.read_bytes()).hexdigest() != SOCIAL_IMAGE:
+        yield "assets: og-image-2015.jpg is missing or changed"
+    if list((root / "assets").glob("*_baner.jpg")):
+        yield "assets: the old social image with 2025 is published"
 
 
 def check_live_page(root, route, lang, text, page, mode, site):
@@ -407,7 +419,7 @@ def find_errors(root, mode="preview"):
         page = Page()
         page.feed(text)
         name = str(file.relative_to(root))
-        errors.extend(f"{name}: {error}" for error in check_founding_year(text, page))
+        errors.extend(f"{name}: {error}" for error in check_founding_year(name, text, page))
         if production:
             if name in routes:
                 errors.extend(f"{name}: {error}" for error in check_live_page(root, *routes[name], text, page, mode, site))
@@ -429,6 +441,7 @@ def find_errors(root, mode="preview"):
         for url in set(re.findall(r'[\'"](\.{0,2}/assets/[^\'"<>\s]+)[\'"]', text)):
             verify(file, url)
 
+    errors.extend(check_social_image(root))
     for file in sorted((root / "assets").glob("*.css")) + sorted((root / "assets").glob("*.js")):
         if WEBFLOW_FILES.search(file.read_text(errors="replace")) and file.suffix == ".css":
             errors.append(f"{file.name}: file still loaded from the Webflow CDN")
