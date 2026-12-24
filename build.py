@@ -38,6 +38,7 @@ YEARS = (
      'd="M158.732 48.196C158.834 46.427 158.89 44.779 158.825 43.039H157.773V42.723C158.629 42.621 159.262 42.146 159.625 41.587H159.896C159.802 43.774 159.802 46.046 159.877 48.196ZM162.375 48.2417'),
     ("©2025 Premier Casino. All rights reserved.", "©2015 Premier Casino. All rights reserved."),
 )
+OLD_SOCIAL_IMAGE = re.compile(r'https://[^"\s]*_baner\.jpg')  # its logo says 2025
 OG_IMAGE = re.compile(r'(<meta content=")([^"]*)(" (?:property="og:image"|name="twitter:image")/?>)')
 OVERRIDES = Path(__file__).parent / "overrides"
 NOINDEX = '<meta name="robots" content="noindex, nofollow">\n'
@@ -221,6 +222,7 @@ def preview_page(route, text, localize, roles, site_url, live=None):
         text = LINK.sub(link_for_preview, text)
         text = FORMS.sub(freeze_form, text)
         text = text.replace("</head>", NOINDEX + STYLE + "</head>", 1)
+    text = OLD_SOCIAL_IMAGE.sub("./assets/og-image-2015.jpg", text)
     text = localize.replace(text)
     text = LINK_TAG.sub(localize.fix_stylesheet_integrity, text)
     # Lenis leaves touch gestures on the document strip to the browser.
@@ -229,8 +231,6 @@ def preview_page(route, text, localize, roles, site_url, live=None):
 
     def social_image(match):
         prefix, value, suffix = match.groups()
-        if value.endswith("_baner.jpg"):
-            value = "./assets/og-image-2015.jpg"
         return prefix + site_url + value.removeprefix("./") + suffix
 
     text = OG_IMAGE.sub(social_image, text)

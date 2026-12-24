@@ -120,7 +120,7 @@ BROKEN_PRODUCTION = {
     "notice link is not a link": ("zh/arusha.html", r'<a (href="/zh/privacy" class="footer_link">.*?)</a>', r"<span \1</span>", "privacy notice links in the footer: []"),
     "notice misses a sentence": ("privacy.html", r" We do not sell your information\.", "", "not the approved text"),
     "notice misses a section": ("zh/privacy.html", r'<section class="role-crm-section">.*?</section>', "", "not the approved text"),
-    "notice with another date": ("privacy.html", r"Last updated: 23", "Last updated: 24", "not the approved text"),
+    "notice with another date": ("privacy.html", r"Last updated: 24", "Last updated: 25", "not the approved text"),
     "notice date in the sitemap": ("sitemap.xml", r"(/zh/privacy</loc><lastmod>)[^<]*", r"\g<1>2026-12-03", "without the date of the notice"),
     "careers module on the notice": ("privacy.html", r"</body>", "<script>const CRM = 1;</script></body>", "careers module on another page"),
     # careers
@@ -141,6 +141,9 @@ BROKEN_YEAR = {  # live site and preview
     "old header logo": ("arusha.html", r"M158\.732 48\.196", OLD_TWO, "arusha.html: the year 2025 is back"),
     "header logo changed": ("zh/careers.html", r"M158\.732 48\.196", "M158.7 48.196", "zh/careers.html: header logo"),
     "header logo missing": ("index.html", r'<div class="logo w-embed">.*?</div>', "", "index.html: header logo"),
+    "old hero year": ("index.html", r'(home-heading-number"[^>]*>)15', r"\g<1>25", "index.html: year in the hero"),
+    "old Chinese hero year": ("zh/index.html", r'(home-heading-number"[^>]*>)15', r"\g<1>25", "zh/index.html: year in the hero"),
+    "hero year missing": ("index.html", r"home-heading-number", "", "index.html: year in the hero"),
     "old copyright year": ("index.html", r"©2015", "©2025", "index.html: the year 2025 is back"),
     "old Chinese copyright year": ("zh/dodoma.html", r"©2015", "©2025", "zh/dodoma.html: copyright line"),
     "old year written another way": ("mwanza.html", r"</footer>", "<p>&copy; 2025 Premier Casino</p></footer>", "mwanza.html: the year 2025 is back"),
@@ -176,6 +179,18 @@ class Broken(unittest.TestCase):
                     (root / file).write_text(good)
                 self.assertTrue(any(expected in error for error in errors), f"not noticed; errors: {errors[:5]}")
 
+    def assert_social_image_checked(self, root, mode):
+        image, old = root / "assets" / "og-image-2015.jpg", root / "assets" / "0-0_baner.jpg"
+        good = image.read_bytes()
+        for name, change, expected in (("changed", lambda: image.write_bytes(good + b"0"), "missing or changed"),
+                                       ("missing", image.unlink, "missing or changed"),
+                                       ("with 2025 published", old.touch, "old social image with 2025")):
+            with self.subTest(f"social image {name}"):
+                change()
+                self.assertTrue(any(expected in error for error in find_errors(root, mode)))
+                image.write_bytes(good)
+                old.unlink(missing_ok=True)
+
     def test_script_needs_are_checked(self):
         """Every text and element pc-live.js uses is on the lists in check.py."""
         script = (HERE / "overrides" / "pc-live.js").read_text()
@@ -193,6 +208,7 @@ class Broken(unittest.TestCase):
         root = self.folder / "site"
         shutil.copytree(HERE / "site", root)
         self.assert_noticed(root, "production", BROKEN_PRODUCTION | BROKEN_YEAR)
+        self.assert_social_image_checked(root, "production")
 
         for name in ("zh/mbeya.html", "404.html"):
             with self.subTest(f"{name} missing"):
@@ -216,6 +232,7 @@ class Broken(unittest.TestCase):
         root = self.folder / "docs"
         shutil.copytree(HERE / "docs", root)
         self.assert_noticed(root, "preview", BROKEN_YEAR)
+        self.assert_social_image_checked(root, "preview")
 
     def test_build_stops_without_the_old_year(self):
         for wrong, right in build.YEARS:
