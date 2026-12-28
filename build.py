@@ -279,10 +279,10 @@ def careers_portrait(text):
     photo = re.compile(r'(<img src=")(\.{0,2}/assets/)[^"]+_careers-team-hero[^"]*\.webp"(?=[^>]*class="careers-hero-photo")')
     share = re.compile(r'(<meta content="[^"]*/assets/)[^"]+_careers-team-hero\.png(?=" property="og:image")')
     text, images = photo.subn(
-        r'\g<1>\g<2>careers-team-v4-3840.webp" '
-        r'srcset="\g<2>careers-team-v4-1920.webp 1920w, \g<2>careers-team-v4-3840.webp 3840w" '
+        r'\g<1>\g<2>careers-team-v5-3840.webp" '
+        r'srcset="\g<2>careers-team-v5-1920.webp 1920w, \g<2>careers-team-v5-3840.webp 3840w" '
         r'sizes="(max-width: 767px) 150vw, (orientation: portrait) 128vw, 100vw"', text)
-    text, previews = share.subn(r'\g<1>careers-team-v4-share.jpg', text)
+    text, previews = share.subn(r'\g<1>careers-team-v5-share.jpg', text)
     if images != 1 or previews != 1:
         raise ValueError("Expected one Careers portrait and one social preview")
     # Keep both faces in frame on phones and increase contrast behind the heading.
@@ -338,7 +338,7 @@ def build(snapshot, output, base_path, site_url, live=None):
     output.mkdir(exist_ok=True, parents=True)
     (output / "assets").mkdir(exist_ok=True)
     shutil.copyfile(OVERRIDES / "og-image-2015.jpg", output / "assets" / "og-image-2015.jpg")
-    for asset in (OVERRIDES / "careers").glob("careers-team-v4-*"):
+    for asset in (OVERRIDES / "careers").glob("careers-team-v5-*"):
         shutil.copyfile(asset, output / "assets" / asset.name)
     for font in CJK_FONTS:
         shutil.copyfile(OVERRIDES / "fonts" / font, output / "assets" / font)
