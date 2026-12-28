@@ -274,7 +274,60 @@ html[lang=zh-Hans] :is(.me_heading,.events_card-text .heading-style-h4,.events_c
 .pc-lang .nav-drop_list{left:0;right:auto}
 .pc-lang .nav-drop_list-content{background:rgba(10,10,10,.92);padding:.75rem 1.25rem;border-radius:.25rem}}
 </style>
-</head><body><div class="page-wrapper"><div class="global-styles w-embed"><style>
+<style>.pc-frames, .pc-frames [data-photo] {
+  position: absolute;
+  inset: 0;
+  background: #210407;
+}
+.pc-frames img { object-position: center bottom }
+.section-home .home_heading { transform-origin: top center }
+.section-home[data-look="red"] .home_heading { transform: translateY(-2.2rem) scale(.84) }
+@media (prefers-reduced-motion: no-preference) {
+  .section-home .home_heading { transition: transform 1.7s ease-in-out }
+}
+@media (min-width: 992px) and (min-aspect-ratio: 17/10) {
+  .section-home .home_heading { transform: translateY(-1.3rem) scale(.92) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-2.65rem) scale(.76) }
+}
+@media (min-width: 992px) and (min-aspect-ratio: 19/10) {
+  .pc-frames img { object-position: center 55% }
+  .section-home .home_heading { transform: translateY(-2.6rem) scale(.77) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-3rem) scale(.65) }
+}
+@media (max-aspect-ratio: 6/5) {
+  [data-photo="black"] img { object-position: 26% bottom }
+  [data-photo="red"] img { object-position: 29% bottom }
+  [data-photo="gold"] img {
+    position: absolute;
+    inset: auto 0 0;
+    height: 74%;
+    object-position: 82% bottom;
+    mask-image: linear-gradient(transparent, black 15%);
+  }
+}
+@media (max-width: 991px) {
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1rem) scale(.82) }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 1/2) {
+  .section-home .home_heading { transform: translateY(-1.1rem) scale(.9) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1.7rem) scale(.73) }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 1/2) and (max-aspect-ratio: 6/5) {
+  [data-photo="red"] img {
+    position: absolute;
+    inset: auto 0 0;
+    height: 94%;
+    mask-image: linear-gradient(transparent, black 12%);
+  }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 4/5) {
+  .section-home .home_heading { transform: translateY(-.8rem) scale(.77) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-.9rem) scale(.64) }
+}
+@media (min-width: 480px) and (max-width: 991px) and (min-aspect-ratio: 6/5) {
+  .section-home .home_heading { transform: translateY(-1.2rem) scale(.54) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1.5rem) scale(.48) }
+}</style></head><body><div class="page-wrapper"><div class="global-styles w-embed"><style>
 /* rem calc */
 html {
     font-size: calc(100vw / 1440 * 16);
@@ -349,7 +402,90 @@ html {
 <path d="M158.732 48.196C158.834 46.427 158.89 44.779 158.825 43.039H157.773V42.723C158.629 42.621 159.262 42.146 159.625 41.587H159.896C159.802 43.774 159.802 46.046 159.877 48.196ZM162.375 48.2417C161.714 48.2417 160.998 48.0556 160.56 47.8322L160.784 47.0411C161.23 47.5065 161.752 47.7019 162.291 47.6926C163.12 47.6833 163.548 47.0598 163.567 46.1942C163.576 45.1053 162.924 44.733 162.189 44.733C161.845 44.733 161.482 44.8075 161.156 44.9285L160.914 44.7889L161.24 41.6804H164.283L164.097 42.5459H161.835L161.64 44.2956C163.064 44.0257 164.674 44.4073 164.674 46.1849C164.674 47.6368 163.576 48.2324 162.375 48.2417Z" fill="#B1EFFF"/>
 </svg></div><img src="/assets/9b86de7dc9c1-6973935f83d4cefade464051_Frame_2090831.webp" loading="lazy" alt="" class="mob-logo"/></a><div data-delay="300" data-hover="true" data-w-id="b14893e4-5efd-9e10-7fee-d97e7cbdaab6" class="nav-drop w-dropdown"><div class="nav-drop_title w-dropdown-toggle"><div>Locations</div><div class="nav-drop_icon w-embed"><svg width="100%" height="100%" viewBox="0 0 9 8" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M4.33003 7.5L-9.85265e-05 -7.57104e-07L8.66016 0L4.33003 7.5Z" fill="#B1EFFF"/>
-</svg></div></div><nav class="nav-drop_list w-dropdown-list"><div class="nav-drop_list-content"><a href="/arusha" class="nav-drop_link w-dropdown-link">Arusha</a><a href="/dodoma" class="nav-drop_link w-dropdown-link">Dodoma</a><a href="/mbeya" class="nav-drop_link w-dropdown-link">Mbeya</a><a href="/mwanza" class="nav-drop_link w-dropdown-link">Mwanza</a></div></nav></div></div><div class="nav-burger-wrapper w-nav-button"><div class="burger"><div class="burger-line top"></div><div class="burger-line middle"></div><div class="burger-line bot"></div></div></div></div></div><main class="main-wrapper"><div class="sticky-wrapper"><section class="section-home"><div class="bg-block"><img src="/assets/03de4ff0c883-7586765c4d0e7d1_5d89f285-63e7-4407-b24e-6a6f160c35ff_20_D0_BA_D0_BE_D0_BF_D1_96_D1_8F.webp" loading="eager" width="1376" fetchpriority="high" alt="Three people at a casino table with a dealer in a metallic dress and slot machines in the background, under warm ambient lighting." class="loc_hero-bg is-bot"/><div class="loc_hero-shadow"></div></div><div class="container w-container"><div class="home-loc_block"><div class="home_heading"><img src="/assets/981543fdb047-6977d6081102d2f19d198852_Group_2011712775512.svg" loading="lazy" width="52" style="opacity:0" alt="" data-w-id="f09e8782-6ffe-9b57-2ada-9ed7e716c1d3" class="home_heading-logo"/><h1 data-w-id="5ae5d1df-4a1e-0eed-3027-3e9c571bbd13" style="opacity:0" class="home-heading">Premier</h1><div data-w-id="ddffa928-69a0-90d2-1fb8-3579d1ba5442" style="opacity:0" class="div-block-2"><div class="home-heading-number">20</div><h1 data-w-id="010a80f7-8b82-6d9d-8e65-600fb3e45e71" class="home-heading-2">Casino</h1><div class="home-heading-number">15<br/></div></div></div><div data-w-id="d7a36d7c-4c0e-880d-3f17-e5ceaa2e8637" style="opacity:0" class="home-loc_disc"><div class="text-size-xsmall">18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.</div></div></div></div></section><section class="section-about is-home"><div class="bg-block is-home"><div data-w-id="5279540b-b5d1-6254-cd40-de39ad74b436" style="opacity:0" class="bg-center"><img src="/assets/ea537bccf0ae-696d020f14e2c6c59542e46c_Frame_20380_201.webp" loading="lazy" sizes="(max-width: 1331px) 100vw, 1331px" srcset="/assets/8f5415c90555-696d020f14e2c6c59542e46c_Frame_20380_201-p-500.png 500w, /assets/441abd3f8776-696d020f14e2c6c59542e46c_Frame_20380_201-p-800.png 800w, /assets/35878295ea80-696d020f14e2c6c59542e46c_Frame_20380_201-p-1080.png 1080w, /assets/ea537bccf0ae-696d020f14e2c6c59542e46c_Frame_20380_201.webp 1331w" alt="Gray circular dot pattern radiating outward on a black background with a mirrored reflection below."/></div><div data-w-id="e7390af1-8ab3-e2ad-7fe9-a7cdef8bcf96" style="opacity:0" class="bg-figure-1"><img src="/assets/ba38872a46ec-696d03ddbe90a70980f0a32d_Group_201437254313.svg" loading="lazy" alt=""/></div><div data-w-id="167dc72d-d10a-0d80-f33d-be3f1b192a87" style="opacity:0" class="bg-figure-2"><img src="/assets/0210fe41eb16-696d04500c869ebf846d85ea_Group_201437254314.svg" loading="lazy" alt=""/></div><div class="bg-gradient"></div></div><div class="w-layout-blockcontainer container w-container"><div class="label"><div>About us</div></div><div data-w-id="c26614f6-8d0e-3f63-b147-f97cab6dcd12" style="opacity:0" class="about_block"><div class="about_block-heading"><h2><span class="text-color-gold-2">Your Gateway</span><br/>‍<span class="text-style-aqua"><em>to Premium Gaming</em></span> in  Tanzania</h2></div><div class="about_block-text is-large"><div>Step into the world of Premier Casino, where exceptional entertainment meets outstanding service. With locations in Arusha, Mwanza, Dodoma and Mbeya, we offer a premium gaming experience featuring cutting-edge slot machines and thrilling table games. Immerse yourself in a vibrant atmosphere that combines luxury, excitement, and a touch of Tanzanian hospitality. Feel the thrill of gaming in a new way with Premier Casino.</div></div></div></div></section><section class="section-info"><div class="info-bg"><img src="/assets/51af6688d794-6efc3db_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201.webp" loading="lazy" sizes="(max-width: 2160px) 100vw, 2160px" srcset="/assets/3879e96f77df-b_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-500.webp 500w, /assets/b7795123fdac-b_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-800.webp 800w, /assets/ed0fa63113ed-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-1080.webp 1080w, /assets/64be35c5e2c9-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-1600.webp 1600w, /assets/2a683249c8de-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-2000.webp 2000w, /assets/51af6688d794-6efc3db_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201.webp 2160w" alt="Two women sitting and smiling at each other while holding drinks in a casino with slot machines in the background." class="info-bg-img"/><div class="info-bg-gradient"></div></div><div class="w-layout-blockcontainer container w-container"><div class="info-block-wrapper"><div data-w-id="3dc6de8f-bdc6-6218-dcd6-c30c1543325b" style="opacity:0" class="info-block"><div class="info-card"><div class="info_card-title">Slot machines</div><div class="info_card-number">1000+</div></div><div class="info_icon w-embed"><svg width="100%" height="100%" viewBox="0 0 30 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+</svg></div></div><nav class="nav-drop_list w-dropdown-list"><div class="nav-drop_list-content"><a href="/arusha" class="nav-drop_link w-dropdown-link">Arusha</a><a href="/dodoma" class="nav-drop_link w-dropdown-link">Dodoma</a><a href="/mbeya" class="nav-drop_link w-dropdown-link">Mbeya</a><a href="/mwanza" class="nav-drop_link w-dropdown-link">Mwanza</a></div></nav></div></div><div class="nav-burger-wrapper w-nav-button"><div class="burger"><div class="burger-line top"></div><div class="burger-line middle"></div><div class="burger-line bot"></div></div></div></div></div><main class="main-wrapper"><div class="sticky-wrapper"><section class="section-home"><div class="bg-block"><div class="pc-frames" aria-hidden="true"></div><script>// All visitors follow the same East Africa Time hour, including after tab suspension.
+(() => {
+  const stage = document.currentScript.previousElementSibling;
+  const hero = stage.closest('.section-home');
+  const images = {
+    black: ['/assets/premier-home-black-v1-1600.webp', '/assets/premier-home-black-v1-2560.webp', '/assets/premier-home-black-v1-3840.webp'],
+    red: ['/assets/premier-home-red-v1-1600.webp', '/assets/premier-home-red-v1-2560.webp', '/assets/premier-home-red-v1-3840.webp'],
+    gold: ['/assets/premier-home-gold-v1-1600.webp', '/assets/premier-home-gold-v1-2560.webp', '/assets/premier-home-gold-v1-3840.webp']
+  };
+  const looks = Object.keys(images);
+  const hour = 3600000;
+  const lookAt = now => looks[new Date(now + 3 * hour).getUTCHours() % looks.length];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let timer, request, warmed;
+
+  function photo(look) {
+    const image = new Image();
+    const [small, medium, large] = images[look];
+    image.alt = '';
+    image.fetchPriority = 'high';
+    image.sizes = '(orientation: portrait) 110vh, 100vw';
+    image.srcset = small + ' 1600w, ' + medium + ' 2560w, ' + large + ' 3840w';
+    image.src = small;
+    return { look, image };
+  }
+
+  function show(look, image) {
+    const previous = stage.lastElementChild;
+    const frame = document.createElement('div');
+    frame.dataset.photo = look;
+    frame.append(image);
+    stage.append(frame);
+    hero.dataset.look = look;
+    if (!previous) return;
+    if (reduce.matches || !frame.animate) {
+      previous.remove();
+      return;
+    }
+    const fade = frame.animate([{opacity: 0}, {opacity: 1}], {duration: 1700, easing: 'ease-in-out'});
+    fade.onfinish = () => previous.remove();
+  }
+
+  async function sync() {
+    clearTimeout(timer);
+    if (document.hidden) return;
+    const now = Date.now();
+    const look = lookAt(now);
+    const left = hour - now % hour;
+    // Fetch the next photo only in the final 20 seconds of a visible hour.
+    const upcoming = lookAt(now + hour);
+    if (left <= 20000 && warmed?.look !== upcoming && hero.dataset.look === look)
+      warmed = photo(upcoming);
+    timer = setTimeout(sync, left > 20000 ? left - 20000 : left);
+    if (request?.look === look) return;
+    const visible = stage.lastElementChild;
+    if (visible?.dataset.photo === look && visible.firstElementChild.naturalWidth) return;
+    const pending = warmed?.look === look ? warmed : photo(look);
+    warmed = null;
+    request = pending;
+    if (!hero.dataset.look) hero.dataset.look = look;
+    try {
+      await pending.image.decode();
+      if (request === pending && lookAt(Date.now()) === look)
+        show(look, pending.image);
+    } catch {
+      if (request !== pending) return;
+      // A failed download must not replace a visible frame with a blank one.
+      if (!stage.childElementCount) {
+        const fallback = new Image();
+        fallback.alt = '';
+        fallback.src = images.black[0];
+        show('black', fallback);
+      }
+      clearTimeout(timer);
+      timer = setTimeout(sync, Math.min(60000, hour - Date.now() % hour));
+    } finally {
+      if (request === pending) request = null;
+    }
+  }
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('pageshow', sync);
+  window.addEventListener('focus', sync);
+  sync();
+})();</script><noscript><img src="/assets/premier-home-black-v1-1600.webp" alt="" class="loc_hero-bg is-bot" style="position:relative"></noscript><div class="loc_hero-shadow"></div></div><div class="container w-container"><div class="home-loc_block"><div class="home_heading"><img src="/assets/981543fdb047-6977d6081102d2f19d198852_Group_2011712775512.svg" loading="lazy" width="52" style="opacity:0" alt="" data-w-id="f09e8782-6ffe-9b57-2ada-9ed7e716c1d3" class="home_heading-logo"/><h1 data-w-id="5ae5d1df-4a1e-0eed-3027-3e9c571bbd13" style="opacity:0" class="home-heading">Premier</h1><div data-w-id="ddffa928-69a0-90d2-1fb8-3579d1ba5442" style="opacity:0" class="div-block-2"><div class="home-heading-number">20</div><h1 data-w-id="010a80f7-8b82-6d9d-8e65-600fb3e45e71" class="home-heading-2">Casino</h1><div class="home-heading-number">15<br/></div></div></div><div data-w-id="d7a36d7c-4c0e-880d-3f17-e5ceaa2e8637" style="opacity:0" class="home-loc_disc"><div class="text-size-xsmall">18+ | Please note: This is a gambling advertisement. Gambling should not be viewed as a way to solve financial problems. We encourage you to read the terms and conditions carefully and gamble responsibly.</div></div></div></div></section><section class="section-about is-home"><div class="bg-block is-home"><div data-w-id="5279540b-b5d1-6254-cd40-de39ad74b436" style="opacity:0" class="bg-center"><img src="/assets/ea537bccf0ae-696d020f14e2c6c59542e46c_Frame_20380_201.webp" loading="lazy" sizes="(max-width: 1331px) 100vw, 1331px" srcset="/assets/8f5415c90555-696d020f14e2c6c59542e46c_Frame_20380_201-p-500.png 500w, /assets/441abd3f8776-696d020f14e2c6c59542e46c_Frame_20380_201-p-800.png 800w, /assets/35878295ea80-696d020f14e2c6c59542e46c_Frame_20380_201-p-1080.png 1080w, /assets/ea537bccf0ae-696d020f14e2c6c59542e46c_Frame_20380_201.webp 1331w" alt="Gray circular dot pattern radiating outward on a black background with a mirrored reflection below."/></div><div data-w-id="e7390af1-8ab3-e2ad-7fe9-a7cdef8bcf96" style="opacity:0" class="bg-figure-1"><img src="/assets/ba38872a46ec-696d03ddbe90a70980f0a32d_Group_201437254313.svg" loading="lazy" alt=""/></div><div data-w-id="167dc72d-d10a-0d80-f33d-be3f1b192a87" style="opacity:0" class="bg-figure-2"><img src="/assets/0210fe41eb16-696d04500c869ebf846d85ea_Group_201437254314.svg" loading="lazy" alt=""/></div><div class="bg-gradient"></div></div><div class="w-layout-blockcontainer container w-container"><div class="label"><div>About us</div></div><div data-w-id="c26614f6-8d0e-3f63-b147-f97cab6dcd12" style="opacity:0" class="about_block"><div class="about_block-heading"><h2><span class="text-color-gold-2">Your Gateway</span><br/>‍<span class="text-style-aqua"><em>to Premium Gaming</em></span> in  Tanzania</h2></div><div class="about_block-text is-large"><div>Step into the world of Premier Casino, where exceptional entertainment meets outstanding service. With locations in Arusha, Mwanza, Dodoma and Mbeya, we offer a premium gaming experience featuring cutting-edge slot machines and thrilling table games. Immerse yourself in a vibrant atmosphere that combines luxury, excitement, and a touch of Tanzanian hospitality. Feel the thrill of gaming in a new way with Premier Casino.</div></div></div></div></section><section class="section-info"><div class="info-bg"><img src="/assets/51af6688d794-6efc3db_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201.webp" loading="lazy" sizes="(max-width: 2160px) 100vw, 2160px" srcset="/assets/3879e96f77df-b_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-500.webp 500w, /assets/b7795123fdac-b_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-800.webp 800w, /assets/ed0fa63113ed-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-1080.webp 1080w, /assets/64be35c5e2c9-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-1600.webp 1600w, /assets/2a683249c8de-_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201-p-2000.webp 2000w, /assets/51af6688d794-6efc3db_ChatGPT_20Image_2012_20_D1_8F_D0_BD_D0_B2._202026_20_D0_B3._2C_2014_45_16_201.webp 2160w" alt="Two women sitting and smiling at each other while holding drinks in a casino with slot machines in the background." class="info-bg-img"/><div class="info-bg-gradient"></div></div><div class="w-layout-blockcontainer container w-container"><div class="info-block-wrapper"><div data-w-id="3dc6de8f-bdc6-6218-dcd6-c30c1543325b" style="opacity:0" class="info-block"><div class="info-card"><div class="info_card-title">Slot machines</div><div class="info_card-number">1000+</div></div><div class="info_icon w-embed"><svg width="100%" height="100%" viewBox="0 0 30 34" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M23.7876 10.7933C20.8825 7.86003 17.8486 5.02072 15.9827 1.25148C15.6674 0.792322 15.2986 0.37221 14.884 0C14.4271 0.491261 14.0008 1.00991 13.6072 1.55315C11.1574 5.51035 8.04927 8.88881 4.81249 12.1832C3.52514 13.4217 2.36459 14.7855 1.34806 16.2543C-0.507891 19.1084 -0.339647 22.2345 1.1946 25.0986C3.29306 29.0113 9.14801 29.1943 12.2561 25.6229C12.5679 25.2618 12.9093 24.9304 13.4042 24.416C13.3116 27.177 12.3271 29.8337 10.5981 31.989C10.1922 32.4837 9.87545 33.0872 9.44487 33.75H20.5163C18.403 30.8266 16.25 28.3088 16.2797 24.683C16.4777 24.7473 16.5568 24.7474 16.6014 24.787C16.834 24.9898 17.0568 25.2073 17.2844 25.4151C18.8385 26.8199 20.5063 28.0516 22.6889 28.1802C25.2625 28.3286 27.2175 27.1464 28.5835 25.0441C30.0682 22.7489 30.5186 20.2757 29.2912 17.7036C27.9896 14.983 25.8663 12.9005 23.7876 10.7933Z" fill="#A68E61"/>
 </svg></div><div class="info-card"><div class="info_card-title">Casinos</div><div class="info_card-number">4</div></div><div class="info_icon w-embed"><svg width="100%" height="100%" viewBox="0 0 30 34" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M23.7876 10.7933C20.8825 7.86003 17.8486 5.02072 15.9827 1.25148C15.6674 0.792322 15.2986 0.37221 14.884 0C14.4271 0.491261 14.0008 1.00991 13.6072 1.55315C11.1574 5.51035 8.04927 8.88881 4.81249 12.1832C3.52514 13.4217 2.36459 14.7855 1.34806 16.2543C-0.507891 19.1084 -0.339647 22.2345 1.1946 25.0986C3.29306 29.0113 9.14801 29.1943 12.2561 25.6229C12.5679 25.2618 12.9093 24.9304 13.4042 24.416C13.3116 27.177 12.3271 29.8337 10.5981 31.989C10.1922 32.4837 9.87545 33.0872 9.44487 33.75H20.5163C18.403 30.8266 16.25 28.3088 16.2797 24.683C16.4777 24.7473 16.5568 24.7474 16.6014 24.787C16.834 24.9898 17.0568 25.2073 17.2844 25.4151C18.8385 26.8199 20.5063 28.0516 22.6889 28.1802C25.2625 28.3286 27.2175 27.1464 28.5835 25.0441C30.0682 22.7489 30.5186 20.2757 29.2912 17.7036C27.9896 14.983 25.8663 12.9005 23.7876 10.7933Z" fill="#A68E61"/>

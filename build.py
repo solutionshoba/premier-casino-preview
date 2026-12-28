@@ -274,6 +274,22 @@ def preview_page(route, text, localize, roles, site_url, live=None):
     return text
 
 
+def home_rotation(text):
+    """Replace only the first hero, after EN/ZH translation and URL rewriting."""
+    photo = re.compile(r'(<section class="section-home"><div class="bg-block">)'
+                       r'<img [^>]*class="loc_hero-bg is-bot"[^>]*>')
+    script = (OVERRIDES / "home.js").read_text().strip()
+    style = (OVERRIDES / "home.css").read_text().strip()
+    frames = ('<div class="pc-frames" aria-hidden="true"></div>'
+              f'<script>{script}</script>'
+              '<noscript><img src="/assets/premier-home-black-v1-1600.webp" '
+              'alt="" class="loc_hero-bg is-bot" style="position:relative"></noscript>')
+    text, count = photo.subn(lambda m: m[1] + frames, text)
+    if count != 1:
+        raise ValueError("Expected one homepage hero")
+    return text.replace("</head>", f"<style>{style}</style></head>", 1)
+
+
 def careers_portrait(text):
     """Use the same team portrait on the Careers page and in link previews."""
     photo = re.compile(r'(<img src=")(\.{0,2}/assets/)[^"]+_careers-team-hero[^"]*\.webp"(?=[^>]*class="careers-hero-photo")')
@@ -338,6 +354,9 @@ def build(snapshot, output, base_path, site_url, live=None):
     output.mkdir(exist_ok=True, parents=True)
     (output / "assets").mkdir(exist_ok=True)
     shutil.copyfile(OVERRIDES / "og-image-2015.jpg", output / "assets" / "og-image-2015.jpg")
+    if live:
+        for asset in (OVERRIDES / "home").glob("premier-home-*.webp"):
+            shutil.copyfile(asset, output / "assets" / asset.name)
     for asset in (OVERRIDES / "careers").glob("careers-team-v5-*"):
         shutil.copyfile(asset, output / "assets" / asset.name)
     for font in CJK_FONTS:
@@ -384,6 +403,8 @@ def build(snapshot, output, base_path, site_url, live=None):
                 uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
             if route == "/careers":
                 text = careers_portrait(text)
+            if live and route == "/":
+                text = home_rotation(text)
             (folder / filename).write_text(text)
         if not live:
             (folder / "404.html").write_text(not_found_page(base_path, lang, translator.text))

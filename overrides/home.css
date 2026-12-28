@@ -1,0 +1,54 @@
+.pc-frames, .pc-frames [data-photo] {
+  position: absolute;
+  inset: 0;
+  background: #210407;
+}
+.pc-frames img { object-position: center bottom }
+.section-home .home_heading { transform-origin: top center }
+.section-home[data-look="red"] .home_heading { transform: translateY(-2.2rem) scale(.84) }
+@media (prefers-reduced-motion: no-preference) {
+  .section-home .home_heading { transition: transform 1.7s ease-in-out }
+}
+@media (min-width: 992px) and (min-aspect-ratio: 17/10) {
+  .section-home .home_heading { transform: translateY(-1.3rem) scale(.92) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-2.65rem) scale(.76) }
+}
+@media (min-width: 992px) and (min-aspect-ratio: 19/10) {
+  .pc-frames img { object-position: center 55% }
+  .section-home .home_heading { transform: translateY(-2.6rem) scale(.77) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-3rem) scale(.65) }
+}
+@media (max-aspect-ratio: 6/5) {
+  [data-photo="black"] img { object-position: 26% bottom }
+  [data-photo="red"] img { object-position: 29% bottom }
+  [data-photo="gold"] img {
+    position: absolute;
+    inset: auto 0 0;
+    height: 74%;
+    object-position: 82% bottom;
+    mask-image: linear-gradient(transparent, black 15%);
+  }
+}
+@media (max-width: 991px) {
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1rem) scale(.82) }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 1/2) {
+  .section-home .home_heading { transform: translateY(-1.1rem) scale(.9) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1.7rem) scale(.73) }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 1/2) and (max-aspect-ratio: 6/5) {
+  [data-photo="red"] img {
+    position: absolute;
+    inset: auto 0 0;
+    height: 94%;
+    mask-image: linear-gradient(transparent, black 12%);
+  }
+}
+@media (max-width: 991px) and (min-aspect-ratio: 4/5) {
+  .section-home .home_heading { transform: translateY(-.8rem) scale(.77) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-.9rem) scale(.64) }
+}
+@media (min-width: 480px) and (max-width: 991px) and (min-aspect-ratio: 6/5) {
+  .section-home .home_heading { transform: translateY(-1.2rem) scale(.54) }
+  .section-home[data-look="red"] .home_heading { transform: translateY(-1.5rem) scale(.48) }
+}
