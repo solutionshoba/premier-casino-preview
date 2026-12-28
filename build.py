@@ -274,6 +274,22 @@ def preview_page(route, text, localize, roles, site_url, live=None):
     return text
 
 
+def careers_portrait(text):
+    """Use the same team portrait on the Careers page and in link previews."""
+    photo = re.compile(r'(<img src=")(\.{0,2}/assets/)[^"]+_careers-team-hero[^"]*\.webp"(?=[^>]*class="careers-hero-photo")')
+    share = re.compile(r'(<meta content="[^"]*/assets/)[^"]+_careers-team-hero\.png(?=" property="og:image")')
+    text, images = photo.subn(
+        r'\g<1>\g<2>careers-team-v4-3840.webp" '
+        r'srcset="\g<2>careers-team-v4-1920.webp 1920w, \g<2>careers-team-v4-3840.webp 3840w" '
+        r'sizes="(max-width: 767px) 150vw, (orientation: portrait) 128vw, 100vw"', text)
+    text, previews = share.subn(r'\g<1>careers-team-v4-share.jpg', text)
+    if images != 1 or previews != 1:
+        raise ValueError("Expected one Careers portrait and one social preview")
+    # Keep both faces in frame on phones and increase contrast behind the heading.
+    style = (OVERRIDES / "careers.css").read_text().strip()
+    return text.replace("</head>", f"<style>{style}</style></head>", 1)
+
+
 def founding_year(route, text):
     """The year in the header and the footer. The Lucky page has neither."""
     for wrong, right in YEARS:
@@ -322,6 +338,8 @@ def build(snapshot, output, base_path, site_url, live=None):
     output.mkdir(exist_ok=True, parents=True)
     (output / "assets").mkdir(exist_ok=True)
     shutil.copyfile(OVERRIDES / "og-image-2015.jpg", output / "assets" / "og-image-2015.jpg")
+    for asset in (OVERRIDES / "careers").glob("careers-team-v4-*"):
+        shutil.copyfile(asset, output / "assets" / asset.name)
     for font in CJK_FONTS:
         shutil.copyfile(OVERRIDES / "fonts" / font, output / "assets" / font)
     covered = set((OVERRIDES / "fonts" / "characters.txt").read_text().strip())
@@ -364,6 +382,8 @@ def build(snapshot, output, base_path, site_url, live=None):
                 shown = production.BODY_FONT_TEXT.sub("", text) if live else text
                 visible = html.unescape(re.sub(r"<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", "", shown, flags=re.S))
                 uncovered.update(c for c in visible if ord(c) >= 0x2E80 and c not in covered)
+            if route == "/careers":
+                text = careers_portrait(text)
             (folder / filename).write_text(text)
         if not live:
             (folder / "404.html").write_text(not_found_page(base_path, lang, translator.text))

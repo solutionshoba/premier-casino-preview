@@ -1,0 +1,23 @@
+.careers-hero-photo { object-position: 60% 18% }
+@media (min-width: 992px) {
+  .careers-hero-shade {
+    background: linear-gradient(0deg, #000b, transparent 60%), linear-gradient(90deg, #000a, #0007 34%, transparent 58%);
+  }
+}
+@media (min-width: 992px) and (min-aspect-ratio: 2/1) {
+  .careers-hero-new { min-height: 36rem }
+  .careers-hero-photo { object-position: 60% top }
+}
+@media (max-width: 991px) and (orientation: portrait), (max-width: 767px) {
+  .careers-hero-photo {
+    height: min(72%, 124vw);
+    object-position: 60% top;
+    mask-image: linear-gradient(black 69%, transparent);
+  }
+  .careers-hero-shade {
+    background: linear-gradient(180deg, #0008, transparent 18%), linear-gradient(0deg, #0009, transparent 56%);
+  }
+}
+@media (max-width: 767px) {
+  .careers-hero-photo { height: min(62%, 124vw) }
+}
